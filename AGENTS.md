@@ -24,6 +24,7 @@ src/
   store.ts             # All implementation and types
 tests/
   store.test.ts        # node:test suite
+  consumer/            # A downstream project's type check of the built package
 dist/                  # `pnpm run build` output; gitignored; the only code npm gets
 package.json           # Manifest of record: version, exports, scripts
 tsconfig.json          # Typecheck view (src + tests, noEmit)
@@ -100,10 +101,16 @@ biome.json             # Format + lint
 6. `onError` from `CreateStoreOptions` receives `(error, topic?, isWildcard?)` — full pubsub context. Also used for initial-call (`subscribe(cb)` → immediate `cb(value)`) errors.
 7. Re-entrant `set` inside a subscriber is queued (not nested-published) so every subscriber sees the same ordered value history.
 8. `Unsubscribe` is an interface `{ (): void; [Symbol.dispose](): void }` — callable as a function _and_ usable with the `using` statement.
+   `src/store.ts` declares the lib it needs with `/// <reference lib="esnext.disposable" preserve="true" />`,
+   kept in `dist/store.d.ts`; keep it while any public type mentions `Symbol.dispose` or `Disposable`.
 9. **Tabs, 4-wide, 90-col** — see [biome.json](./biome.json). `pnpm run format` before
    committing; `pnpm run lint` is the read-only check CI runs. No lint warnings: a
    deliberate exception carries a `biome-ignore` with its reason.
-10. **Runtime policy** — Node at the keyboard, npm as the registry. No `Deno.*`, `Bun.*`,
+10. **Published types must stand alone** — `pnpm run typecheck:consumer` builds `dist/` and
+    type-checks [tests/consumer/index.ts](./tests/consumer/index.ts) against it by package
+    name, with a plain `lib`, no `@types/node` and `skipLibCheck: false`. Our own typecheck
+    loads `@types/node`, which hides missing lib types (e.g. `Symbol.dispose`).
+11. **Runtime policy** — Node at the keyboard, npm as the registry. No `Deno.*`, `Bun.*`,
     `jsr:` or `npm:` specifiers; erasable-only TS (`import type`, `.ts` import extensions,
     no `enum` / `namespace` / parameter properties). Node never checks types:
     `pnpm run typecheck` is the only type gate. Deno exists only for JSR: `test:deno` runs
@@ -114,7 +121,7 @@ biome.json             # Format + lint
 
 - [ ] Read `src/store.ts` — all implementation in one file
 - [ ] Check existing patterns for similar functionality
-- [ ] Run `pnpm run ci` (typecheck + lint + tests) before and after changes
+- [ ] Run `pnpm run ci` (typecheck + lint + tests + consumer typecheck) before and after changes
 - [ ] Touching the public API or publish shape: also `pnpm run test:deno` and
       `pnpm run jsr:check`
 - [ ] Maintain Svelte store contract compatibility

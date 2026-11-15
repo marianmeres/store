@@ -1,3 +1,9 @@
+// `Unsubscribe` implements `[Symbol.dispose]`, which needs the disposable lib. A consumer
+// on an older `lib` (and without @types/node) does not load it; `preserve` keeps the
+// directive in dist/store.d.ts, so the published types bring the lib they need.
+// At runtime Symbol.dispose is there: @marianmeres/pubsub polyfills it on load.
+/// <reference lib="esnext.disposable" preserve="true" />
+
 import { createPubSub } from "@marianmeres/pubsub";
 
 const isFn = (v: unknown): v is CallableFunction => typeof v === "function";

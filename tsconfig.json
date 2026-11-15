@@ -24,5 +24,7 @@
 
 		"noEmit": true
 	},
-	"include": ["src", "tests"]
+	"include": ["src", "tests"],
+	// a downstream project's view of the built package, with its own tsconfig
+	"exclude": ["tests/consumer"]
 }

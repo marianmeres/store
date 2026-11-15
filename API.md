@@ -69,10 +69,10 @@ interface StoreReadable<T> {
 }
 ```
 
-| Method | Parameters | Returns | Description |
-|--------|------------|---------|-------------|
+| Method      | Parameters         | Returns       | Description                                                                                          |
+| ----------- | ------------------ | ------------- | ---------------------------------------------------------------------------------------------------- |
 | `subscribe` | `cb: Subscribe<T>` | `Unsubscribe` | Subscribe to value changes. Callback is called immediately with current value, then on every change. |
-| `get` | - | `T` | Get the current value synchronously. |
+| `get`       | -                  | `T`           | Get the current value synchronously.                                                                 |
 
 ### StoreLike\<T\>
 
@@ -85,12 +85,12 @@ interface StoreLike<T> extends StoreReadable<T> {
 }
 ```
 
-| Method | Parameters | Returns | Description |
-|--------|------------|---------|-------------|
-| `subscribe` | `cb: Subscribe<T>` | `Unsubscribe` | Subscribe to value changes. |
-| `get` | - | `T` | Get the current value. |
-| `set` | `value: T` | `void` | Set a new value. Notifies subscribers only if value changed (strict equality). |
-| `update` | `cb: Update<T>` | `void` | Update value using a function that receives current value and returns new value. |
+| Method      | Parameters         | Returns       | Description                                                                      |
+| ----------- | ------------------ | ------------- | -------------------------------------------------------------------------------- |
+| `subscribe` | `cb: Subscribe<T>` | `Unsubscribe` | Subscribe to value changes.                                                      |
+| `get`       | -                  | `T`           | Get the current value.                                                           |
+| `set`       | `value: T`         | `void`        | Set a new value. Notifies subscribers only if value changed (strict equality).   |
+| `update`    | `cb: Update<T>`    | `void`        | Update value using a function that receives current value and returns new value. |
 
 ### CreateStoreOptions\<T\>
 
@@ -106,13 +106,13 @@ interface CreateStoreOptions<T> {
 }
 ```
 
-| Property | Type | Description |
-|----------|------|-------------|
-| `persist` | `(v: T) => void` | Optional callback to persist store values (e.g., to localStorage). Called on every value change. |
-| `onPersistError` | `(error: unknown) => void` | Optional callback to handle persistence errors. If not provided, errors are logged to console. |
-| `onError` | `(error, topic?, isWildcard?) => void` | Optional error handler for subscriber errors. Receives the underlying pubsub `topic` and `isWildcard` context. Errors thrown from the *initial* immediate call to a subscriber are also routed here — they do **not** propagate out of `subscribe()`. |
-| `eagerPersist` | `boolean` | Default `true`. When `false`, the initial value is **not** passed to `persist` at construction time — useful when `persist` is expensive (e.g., a network call). |
-| `equal` | `(a: T, b: T) => boolean` | Custom equality used to decide whether `set`/`update` should notify subscribers. Defaults to strict equality (`===`). Useful for structural/deep comparison, e.g. `(a, b) => JSON.stringify(a) === JSON.stringify(b)`. |
+| Property         | Type                                   | Description                                                                                                                                                                                                                                           |
+| ---------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `persist`        | `(v: T) => void`                       | Optional callback to persist store values (e.g., to localStorage). Called on every value change.                                                                                                                                                      |
+| `onPersistError` | `(error: unknown) => void`             | Optional callback to handle persistence errors. If not provided, errors are logged to console.                                                                                                                                                        |
+| `onError`        | `(error, topic?, isWildcard?) => void` | Optional error handler for subscriber errors. Receives the underlying pubsub `topic` and `isWildcard` context. Errors thrown from the _initial_ immediate call to a subscriber are also routed here — they do **not** propagate out of `subscribe()`. |
+| `eagerPersist`   | `boolean`                              | Default `true`. When `false`, the initial value is **not** passed to `persist` at construction time — useful when `persist` is expensive (e.g., a network call).                                                                                      |
+| `equal`          | `(a: T, b: T) => boolean`              | Custom equality used to decide whether `set`/`update` should notify subscribers. Defaults to strict equality (`===`). Useful for structural/deep comparison, e.g. `(a, b) => JSON.stringify(a) === JSON.stringify(b)`.                                |
 
 ---
 
@@ -138,14 +138,15 @@ function createStore<T>(
 
 **Parameters:**
 
-| Name | Type | Default | Description |
-|------|------|---------|-------------|
-| `initial` | `T` | `undefined` | Initial value of the store. When omitted the return type widens to `StoreLike<T \| undefined>`. |
-| `options` | `CreateStoreOptions<T> \| null` | `null` | Configuration for persistence and error handling. |
+| Name      | Type                            | Default     | Description                                                                                     |
+| --------- | ------------------------------- | ----------- | ----------------------------------------------------------------------------------------------- |
+| `initial` | `T`                             | `undefined` | Initial value of the store. When omitted the return type widens to `StoreLike<T \| undefined>`. |
+| `options` | `CreateStoreOptions<T> \| null` | `null`      | Configuration for persistence and error handling.                                               |
 
 **Returns:** `StoreLike<T>` (or `StoreLike<T | undefined>` when `initial` is omitted) — a writable store with `get()`, `set()`, `update()`, and `subscribe()` methods.
 
 **Behavior:**
+
 - Subscriptions are called synchronously with the current value on subscribe.
 - All active subscriptions are notified synchronously when the value changes.
 - Values are compared using the `equal` option (default strict equality `===`) before notifying subscribers.
@@ -210,19 +211,20 @@ function createDerivedStore<T, S extends StoreReadable<unknown>[]>(
 
 **Parameters:**
 
-| Name | Type | Default | Description |
-|------|------|---------|-------------|
-| `stores` | `StoreReadable<S>` or `StoreReadable<unknown>[]` | - | Single source store, or an array of source stores. |
-| `deriveFn` | `(value(s), set?) => T \| void` | - | Function to compute the derived value. With `length === 1` it runs synchronously and its return value is used; with `length >= 2` it runs in async mode and must call `set(value)`. |
-| `options` | `object \| null` | `null` | Configuration options. |
-| `options.initialValue` | `any` | `undefined` | Initial value before first computation. |
-| `options.persist` | `(v: T) => void` | - | Callback to persist value on change. |
-| `options.onPersistError` | `(error: unknown) => void` | - | Error handler for persistence failures. |
-| `options.eagerPersist` | `boolean` | `true` | Inherited from `CreateStoreOptions`. |
+| Name                     | Type                                             | Default     | Description                                                                                                                                                                         |
+| ------------------------ | ------------------------------------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stores`                 | `StoreReadable<S>` or `StoreReadable<unknown>[]` | -           | Single source store, or an array of source stores.                                                                                                                                  |
+| `deriveFn`               | `(value(s), set?) => T \| void`                  | -           | Function to compute the derived value. With `length === 1` it runs synchronously and its return value is used; with `length >= 2` it runs in async mode and must call `set(value)`. |
+| `options`                | `object \| null`                                 | `null`      | Configuration options.                                                                                                                                                              |
+| `options.initialValue`   | `any`                                            | `undefined` | Initial value before first computation.                                                                                                                                             |
+| `options.persist`        | `(v: T) => void`                                 | -           | Callback to persist value on change.                                                                                                                                                |
+| `options.onPersistError` | `(error: unknown) => void`                       | -           | Error handler for persistence failures.                                                                                                                                             |
+| `options.eagerPersist`   | `boolean`                                        | `true`      | Inherited from `CreateStoreOptions`.                                                                                                                                                |
 
 **Returns:** `StoreReadable<T>` - A readable store with `get()` and `subscribe()` methods.
 
 **Behavior:**
+
 - Lazy: source stores are only subscribed once the derived store itself gains its first subscriber. Construction alone does **not** subscribe to sources.
 - Unsubscribes from sources when all subscribers are removed.
 - Supports both synchronous and asynchronous derivation. The branch is chosen by `deriveFn.length` (matches Svelte: `> 1` → async). Default parameters do not count toward `length`, so prefer two explicit parameters for async deriveFns.
@@ -295,21 +297,21 @@ interface CreateStoragePersistorOptions {
 
 **Parameters:**
 
-| Name | Type | Default | Description |
-|------|------|---------|-------------|
-| `key` | `string` | - | The storage key to use. |
-| `type` | `"session" \| "local" \| "memory"` | `"session"` | Storage type. |
-| `options.shared` | `boolean` | `true` | **Memory-only.** When `false`, the persistor uses its own private `Map` instead of the module-level shared one — useful for hermetic tests. |
-| `options.serialize` | `(v: unknown) => string` | `JSON.stringify` | **local/session only.** Custom serializer. Useful for non-JSON-safe values (`Date`, `Map`, `Set`, `BigInt`) or custom schemas / encryption. Ignored for `"memory"`. |
-| `options.deserialize` | `(s: string) => unknown` | `JSON.parse` | **local/session only.** Custom deserializer — paired with `serialize`. Ignored for `"memory"`. |
+| Name                  | Type                               | Default          | Description                                                                                                                                                         |
+| --------------------- | ---------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `key`                 | `string`                           | -                | The storage key to use.                                                                                                                                             |
+| `type`                | `"session" \| "local" \| "memory"` | `"session"`      | Storage type.                                                                                                                                                       |
+| `options.shared`      | `boolean`                          | `true`           | **Memory-only.** When `false`, the persistor uses its own private `Map` instead of the module-level shared one — useful for hermetic tests.                         |
+| `options.serialize`   | `(v: unknown) => string`           | `JSON.stringify` | **local/session only.** Custom serializer. Useful for non-JSON-safe values (`Date`, `Map`, `Set`, `BigInt`) or custom schemas / encryption. Ignored for `"memory"`. |
+| `options.deserialize` | `(s: string) => unknown`           | `JSON.parse`     | **local/session only.** Custom deserializer — paired with `serialize`. Ignored for `"memory"`.                                                                      |
 
 **Storage Types:**
 
-| Type | Description |
-|------|-------------|
-| `"local"` | Uses `localStorage`. Persists across browser sessions. |
-| `"session"` | Uses `sessionStorage`. Persists for the current session only. |
-| `"memory"` | Uses in-memory `Map`. Clears on page reload. Shared across all "memory" persistors by default; pass `{ shared: false }` for an isolated `Map`. |
+| Type        | Description                                                                                                                                    |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"local"`   | Uses `localStorage`. Persists across browser sessions.                                                                                         |
+| `"session"` | Uses `sessionStorage`. Persists for the current session only.                                                                                  |
+| `"memory"`  | Uses in-memory `Map`. Clears on page reload. Shared across all "memory" persistors by default; pass `{ shared: false }` for an isolated `Map`. |
 
 **Notes on `set` / `get`:**
 
@@ -318,13 +320,13 @@ interface CreateStoragePersistorOptions {
 
 **Returns:** `Persistor<T>` object with methods:
 
-| Method | Type | Description |
-|--------|------|-------------|
-| `get` | `() => T \| undefined` | Retrieve stored value, or `undefined` if not found. |
-| `set` | `(v: T) => void` | Store a value (JSON serialized for localStorage/sessionStorage). |
-| `remove` | `() => void` | Remove the stored value for this key. |
-| `clear` | `() => void` | Clear all stored values (affects entire storage). |
-| `__raw` | `() => Storage \| Map` | Access underlying storage mechanism (for testing). |
+| Method   | Type                   | Description                                                      |
+| -------- | ---------------------- | ---------------------------------------------------------------- |
+| `get`    | `() => T \| undefined` | Retrieve stored value, or `undefined` if not found.              |
+| `set`    | `(v: T) => void`       | Store a value (JSON serialized for localStorage/sessionStorage). |
+| `remove` | `() => void`           | Remove the stored value for this key.                            |
+| `clear`  | `() => void`           | Clear all stored values (affects entire storage).                |
+| `__raw`  | `() => Storage \| Map` | Access underlying storage mechanism (for testing).               |
 
 **Example:**
 
@@ -367,16 +369,17 @@ interface CreateStorageStoreOptions<T> extends CreateStoragePersistorOptions {
 
 **Parameters:**
 
-| Name | Type | Default | Description |
-|------|------|---------|-------------|
-| `key` | `string` | - | The storage key to use. |
-| `storageType` | `"local" \| "session" \| "memory"` | `"session"` | Storage type. |
-| `initial` | `T` | `undefined` | Initial value if nothing is found in storage. |
-| `options` | `CreateStorageStoreOptions<T>` | - | Forwarded to `createStoragePersistor` (`shared`, `serialize`, `deserialize`) and to `createStore` (`onError`, `equal`, `onPersistError`). |
+| Name          | Type                               | Default     | Description                                                                                                                               |
+| ------------- | ---------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `key`         | `string`                           | -           | The storage key to use.                                                                                                                   |
+| `storageType` | `"local" \| "session" \| "memory"` | `"session"` | Storage type.                                                                                                                             |
+| `initial`     | `T`                                | `undefined` | Initial value if nothing is found in storage.                                                                                             |
+| `options`     | `CreateStorageStoreOptions<T>`     | -           | Forwarded to `createStoragePersistor` (`shared`, `serialize`, `deserialize`) and to `createStore` (`onError`, `equal`, `onPersistError`). |
 
 **Returns:** `StoreLike<T>` - A writable store that automatically persists to storage.
 
 **Behavior:**
+
 - On creation, attempts to restore the value from storage.
 - Falls back to `initial` only when the key is **not present** in storage. Falsy persisted values (`0`, `false`, `""`, `null`) round-trip correctly and are not replaced by `initial`.
 - Automatically persists on every value change.
@@ -407,9 +410,9 @@ function isStoreLike(v: unknown): v is StoreReadable<unknown>
 
 **Parameters:**
 
-| Name | Type | Description |
-|------|------|-------------|
-| `v` | `unknown` | Value to check. |
+| Name | Type      | Description     |
+| ---- | --------- | --------------- |
+| `v`  | `unknown` | Value to check. |
 
 **Returns:** `boolean` - `true` if the value has a `subscribe` method (duck typing). Also acts as a TypeScript type guard.
 

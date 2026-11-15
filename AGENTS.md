@@ -2,47 +2,58 @@
 
 ## Quick Reference
 
-- **Stack**: TypeScript reactive state library
-- **Runtime**: Deno, Node.js, Browser
+- **Stack**: TypeScript reactive state library (erasable-only TS); Node LTS
+  (`.node-version`), pnpm, `node:test`, Biome
+- **Runtime**: universal — web standards only (browser, Node, any ES2022 runtime); developed
+  and tested on Node LTS
 - **Entry point**: `src/mod.ts` (re-exports from `src/store.ts`)
-- **Dependencies**: `@marianmeres/pubsub`
-- **Test**: `deno test`
-- **Build**: `deno task npm:build`
-- **Publish**: `deno task publish`
+- **Install**: `pnpm install` | **Test**: `pnpm test` | **Check all**: `pnpm run ci` |
+  **Build**: `pnpm run build` | **Release**: `pnpm run rp` (patch) / `pnpm run rpm` (minor),
+  human only
+- **Registries**: npm (built `dist/`, from `package.json`) and JSR (the `.ts` source, from
+  `jsr.json`). `package.json` holds the version; `jsr.json` has none.
+- **Dependencies**: [@marianmeres/pubsub](https://www.npmjs.com/package/@marianmeres/pubsub):
+  an npm dependency in `package.json` and a `jsr:` import in `jsr.json`; keep both ranges
+  in step
 
 ## Project Structure
 
 ```
 src/
-  mod.ts          # Public entry point (re-exports store.ts)
-  store.ts        # All implementation and types
+  mod.ts               # Public entry point (re-exports store.ts)
+  store.ts             # All implementation and types
 tests/
-  store.test.ts   # Test suite
-scripts/
-  build-npm.ts    # NPM build script
+  store.test.ts        # node:test suite
+dist/                  # `pnpm run build` output; gitignored; the only code npm gets
+package.json           # Manifest of record: version, exports, scripts
+tsconfig.json          # Typecheck view (src + tests, noEmit)
+tsconfig.build.json    # Build: src -> dist (ESM + .d.ts)
+jsr.json               # JSR config: exports, pubsub import, publish set (no version)
+biome.json             # Format + lint
 ```
 
 ## Public API
 
-| Export | Type | Purpose |
-|--------|------|---------|
-| `createStore` | Function | Create writable store with `get`, `set`, `update`, `subscribe` |
-| `createDerivedStore` | Function | Create read-only computed store from a single source or array of sources |
-| `createStoragePersistor` | Function | Create localStorage/sessionStorage/memory adapter |
-| `createStorageStore` | Function | Convenience: store with automatic persistence |
-| `isStoreLike` | Function | Type guard for store interface |
-| `Subscribe<T>` | Type | Callback: `(value: T) => void` |
-| `Unsubscribe` | Type | Return of subscribe: `() => void` |
-| `Update<T>` | Type | Update callback: `(value: T) => T` |
-| `StoreReadable<T>` | Interface | `subscribe` + `get` methods |
-| `StoreLike<T>` | Interface | Extends StoreReadable with `set` + `update` |
-| `CreateStoreOptions<T>` | Interface | `persist`, `onPersistError`, `onError`, `eagerPersist`, `equal` |
-| `CreateStoragePersistorOptions` | Interface | `shared` (memory only), `serialize`, `deserialize` (local/session only) |
-| `CreateStorageStoreOptions<T>` | Interface | Forwards persistor options + `onError`, `equal`, `onPersistError` |
+| Export                          | Type      | Purpose                                                                  |
+| ------------------------------- | --------- | ------------------------------------------------------------------------ |
+| `createStore`                   | Function  | Create writable store with `get`, `set`, `update`, `subscribe`           |
+| `createDerivedStore`            | Function  | Create read-only computed store from a single source or array of sources |
+| `createStoragePersistor`        | Function  | Create localStorage/sessionStorage/memory adapter                        |
+| `createStorageStore`            | Function  | Convenience: store with automatic persistence                            |
+| `isStoreLike`                   | Function  | Type guard for store interface                                           |
+| `Subscribe<T>`                  | Type      | Callback: `(value: T) => void`                                           |
+| `Unsubscribe`                   | Type      | Return of subscribe: `() => void`                                        |
+| `Update<T>`                     | Type      | Update callback: `(value: T) => T`                                       |
+| `StoreReadable<T>`              | Interface | `subscribe` + `get` methods                                              |
+| `StoreLike<T>`                  | Interface | Extends StoreReadable with `set` + `update`                              |
+| `CreateStoreOptions<T>`         | Interface | `persist`, `onPersistError`, `onError`, `eagerPersist`, `equal`          |
+| `CreateStoragePersistorOptions` | Interface | `shared` (memory only), `serialize`, `deserialize` (local/session only)  |
+| `CreateStorageStoreOptions<T>`  | Interface | Forwards persistor options + `onError`, `equal`, `onPersistError`        |
 
 ## Key Behaviors
 
 ### Store Contract (Svelte-compatible)
+
 1. `subscribe(cb)` calls `cb` immediately with current value
 2. `subscribe(cb)` returns an unsubscribe function (idempotent, supports `Symbol.dispose` for `using` statements). Every `subscribe()` call is its own subscription, also when the same `cb` is passed more than once: each gets notified, and an unsubscribe stops only the subscription it was returned for (`cb` is wrapped per call, because pubsub keys subscribers by function identity)
 3. `set(value)` notifies only if value changed (strict equality `===` by default; override via `options.equal`)
@@ -52,6 +63,7 @@ scripts/
 7. `createStore<T>()` (no initial) returns `StoreLike<T | undefined>`; `createStore<T>(initial)` returns `StoreLike<T>`
 
 ### Derived Store
+
 1. Accepts a single store **or** an array of stores. Single → `deriveFn(value, set?)`; array → `deriveFn(values, set?)` with per-source tuple typing
 2. Subscribes to sources only when derived has subscribers (lazy) — construction does **not** subscribe
 3. Unsubscribes from sources when all subscribers removed
@@ -67,6 +79,7 @@ scripts/
 10. Stale async `set` calls from a previous subscribe-cycle are discarded via a generation counter
 
 ### Persistence
+
 - `createStoragePersistor` adapter: `get/set/remove/clear/__raw`
 - localStorage/sessionStorage: JSON serialized by default. Pass `{ serialize, deserialize }` for custom codecs (Date, Map, Set, BigInt, encryption).
 - Memory storage: `Map<string, unknown>` (not serialized). Default shared module-level Map; pass `{ shared: false }` for an isolated Map (useful for tests).
@@ -86,13 +99,24 @@ scripts/
 5. Memory storage shares module-level `Map` across all memory persistors **by default** (opt out with `{ shared: false }`)
 6. `onError` from `CreateStoreOptions` receives `(error, topic?, isWildcard?)` — full pubsub context. Also used for initial-call (`subscribe(cb)` → immediate `cb(value)`) errors.
 7. Re-entrant `set` inside a subscriber is queued (not nested-published) so every subscriber sees the same ordered value history.
-8. `Unsubscribe` is an interface `{ (): void; [Symbol.dispose](): void }` — callable as a function *and* usable with the `using` statement.
+8. `Unsubscribe` is an interface `{ (): void; [Symbol.dispose](): void }` — callable as a function _and_ usable with the `using` statement.
+9. **Tabs, 4-wide, 90-col** — see [biome.json](./biome.json). `pnpm run format` before
+   committing; `pnpm run lint` is the read-only check CI runs. No lint warnings: a
+   deliberate exception carries a `biome-ignore` with its reason.
+10. **Runtime policy** — Node at the keyboard, npm as the registry. No `Deno.*`, `Bun.*`,
+    `jsr:` or `npm:` specifiers; erasable-only TS (`import type`, `.ts` import extensions,
+    no `enum` / `namespace` / parameter properties). Node never checks types:
+    `pnpm run typecheck` is the only type gate. Deno exists only for JSR: `test:deno` runs
+    the same suite against the JSR dependency graph, and `publish:jsr` runs it first.
+    Nothing is built or tested for Bun.
 
 ## Before Making Changes
 
 - [ ] Read `src/store.ts` — all implementation in one file
 - [ ] Check existing patterns for similar functionality
-- [ ] Run `deno test` before and after changes
+- [ ] Run `pnpm run ci` (typecheck + lint + tests) before and after changes
+- [ ] Touching the public API or publish shape: also `pnpm run test:deno` and
+      `pnpm run jsr:check`
 - [ ] Maintain Svelte store contract compatibility
 - [ ] Keep error handling consistent (catch persist errors, throw on invalid args)
 

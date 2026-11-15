@@ -1,10 +1,17 @@
-// deno-lint-ignore-file no-explicit-any -- tests use any for logging and error case testing
-import { createDerivedStore, createStoragePersistor, createStore, createStorageStore } from "../src/store.ts";
-import { assert, assertEquals, assertThrows } from "@std/assert";
+// biome-ignore-all lint/suspicious/noExplicitAny: tests use any for logging and for passing invalid arguments on purpose
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+	createDerivedStore,
+	createStoragePersistor,
+	createStorageStore,
+	createStore,
+} from "../src/store.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-Deno.test("store contract works", () => {
+test("store contract works", () => {
 	const log: any[] = [];
 	const log2: any[] = [];
 	const store = createStore("foo");
@@ -21,70 +28,70 @@ Deno.test("store contract works", () => {
 	const unsub1 = store.subscribe((v) => log.push(v));
 	const unsub2 = store.subscribe((v) => log2.push(v));
 
-	assertEquals(log.length, 1);
-	assertEquals(log2.length, 1);
-	assertEquals(log.join(), "foo");
-	assertEquals(log2.join(), "foo");
+	assert.deepEqual(log.length, 1);
+	assert.deepEqual(log2.length, 1);
+	assert.deepEqual(log.join(), "foo");
+	assert.deepEqual(log2.join(), "foo");
 
 	// All of a store's active subscription functions must later be synchronously called
 	// whenever the store's value changes.
 	store.set("bar");
 
-	assertEquals(log.length, 2);
-	assertEquals(log2.length, 2);
-	assertEquals(log.join(), "foo,bar");
-	assertEquals(log2.join(), "foo,bar");
+	assert.deepEqual(log.length, 2);
+	assert.deepEqual(log2.length, 2);
+	assert.deepEqual(log.join(), "foo,bar");
+	assert.deepEqual(log2.join(), "foo,bar");
 
 	// unsub2
 	unsub2();
 	store.set("baz");
-	assertEquals(log.length, 3);
-	assertEquals(log2.length, 2);
-	assertEquals(log.join(), "foo,bar,baz");
-	assertEquals(log2.join(), "foo,bar");
+	assert.deepEqual(log.length, 3);
+	assert.deepEqual(log2.length, 2);
+	assert.deepEqual(log.join(), "foo,bar,baz");
+	assert.deepEqual(log2.join(), "foo,bar");
 
 	// unsub1
 	unsub1();
 	store.set("bat"); // noop
-	assertEquals(log.length, 3);
-	assertEquals(log2.length, 2);
-	assertEquals(log.join(), "foo,bar,baz");
-	assertEquals(log2.join(), "foo,bar");
+	assert.deepEqual(log.length, 3);
+	assert.deepEqual(log2.length, 2);
+	assert.deepEqual(log.join(), "foo,bar,baz");
+	assert.deepEqual(log2.join(), "foo,bar");
 });
 
-Deno.test("persist works", () => {
+test("persist works", () => {
 	let storage = null;
 	const store = createStore("foo", { persist: (v) => (storage = v) });
-	assertEquals(storage, "foo");
+	assert.deepEqual(storage, "foo");
 	store.set("bar");
-	assertEquals(storage, "bar");
+	assert.deepEqual(storage, "bar");
 });
 
-Deno.test("persistor", () => {
+test("persistor", () => {
 	const p = createStoragePersistor("foo", "memory");
 	p.set("bar");
 
 	const store = createStore(p.get(), { persist: p.set });
-	assertEquals(store.get(), "bar");
+	assert.deepEqual(store.get(), "bar");
 
 	store.set("baz");
-	assertEquals(store.get(), "baz");
-	assertEquals((p.__raw() as Map<string, unknown>).get("foo"), "baz");
+	assert.deepEqual(store.get(), "baz");
+	assert.deepEqual((p.__raw() as Map<string, unknown>).get("foo"), "baz");
 });
 
-Deno.test("store update works", () => {
+test("store update works", () => {
 	const store = createStore("foo");
-	store.update((oldVal) => oldVal + "bar");
-	assertEquals("foobar", store.get());
+	store.update((oldVal) => `${oldVal}bar`);
+	assert.deepEqual("foobar", store.get());
 });
 
-Deno.test("store set undefined", () => {
+test("store set undefined", () => {
 	const store = createStore<any>("foo");
 	store.set(undefined);
-	assertEquals(undefined, store.get());
+	assert.deepEqual(undefined, store.get());
 });
 
-Deno.test("derived works", () => {
+test("derived works", () => {
 	let call_log: any[] = [];
 	const initialValue = "hey";
 	const store = createStore("foo");
@@ -99,11 +106,11 @@ Deno.test("derived works", () => {
 		{ initialValue },
 	);
 
-	assertEquals(derived.get(), "foo,123");
+	assert.deepEqual(derived.get(), "foo,123");
 
 	// deriveFn is called exactly once on get() (batched, not once per source store)
-	assertEquals(call_log.length, 1);
-	assertEquals(call_log.join(";"), "[foo,123]");
+	assert.deepEqual(call_log.length, 1);
+	assert.deepEqual(call_log.join(";"), "[foo,123]");
 	call_log = []; // reset
 
 	// now subscribe
@@ -111,31 +118,31 @@ Deno.test("derived works", () => {
 	let unsub = derived.subscribe((v) => log.push(v));
 
 	// deriveFn is called exactly once on subscribe (batched, not once per source store)
-	assertEquals(call_log.length, 1);
-	assertEquals(call_log.join(";"), "[foo,123]");
+	assert.deepEqual(call_log.length, 1);
+	assert.deepEqual(call_log.join(";"), "[foo,123]");
 	call_log = []; // reset
 
 	store.set("bar");
 
 	// now only 1 call (only one store has changed)
-	assertEquals(call_log.join(";"), "[bar,123]");
+	assert.deepEqual(call_log.join(";"), "[bar,123]");
 	call_log = []; // reset
 
 	store2.set(456);
 
-	assertEquals(call_log.join(";"), "[bar,456]");
+	assert.deepEqual(call_log.join(";"), "[bar,456]");
 	call_log = []; // reset
 
 	// actual derived value
-	assertEquals(derived.get(), "bar,456");
+	assert.deepEqual(derived.get(), "bar,456");
 
 	// log contains full change history
-	assertEquals(log.join(";"), "foo,123;bar,123;bar,456");
+	assert.deepEqual(log.join(";"), "foo,123;bar,123;bar,456");
 
 	// update some
 	store.set("baz");
-	assertEquals(derived.get(), "baz,456");
-	assertEquals(call_log.join(";"), "[baz,456]");
+	assert.deepEqual(derived.get(), "baz,456");
+	assert.deepEqual(call_log.join(";"), "[baz,456]");
 	call_log = []; // reset
 
 	// once unsubscribed, no more new derived calls
@@ -149,60 +156,57 @@ Deno.test("derived works", () => {
 	unsub = derived.subscribe((v) => log.push(v));
 
 	// deriveFn is called exactly once on resubscribe (batched with current values)
-	assertEquals(derived.get(), "bat,789");
-	assertEquals(call_log.join(";"), "[bat,789]");
+	assert.deepEqual(derived.get(), "bat,789");
+	assert.deepEqual(call_log.join(";"), "[bat,789]");
 	call_log = []; // reset
 
 	unsub();
 });
 
-Deno.test("derived calls deriveFn exactly once on initial subscribe with multiple stores", () => {
+test("derived calls deriveFn exactly once on initial subscribe with multiple stores", () => {
 	let callCount = 0;
 	const store1 = createStore("a");
 	const store2 = createStore("b");
 	const store3 = createStore("c");
 
-	const derived = createDerivedStore(
-		[store1, store2, store3],
-		([v1, v2, v3]) => {
-			callCount++;
-			return `${v1}-${v2}-${v3}`;
-		},
-	);
+	const derived = createDerivedStore([store1, store2, store3], ([v1, v2, v3]) => {
+		callCount++;
+		return `${v1}-${v2}-${v3}`;
+	});
 
 	// Before subscription, deriveFn should not be called
-	assertEquals(callCount, 0);
+	assert.deepEqual(callCount, 0);
 
 	// Subscribe - deriveFn should be called exactly once (not 3 times)
 	const unsub = derived.subscribe(() => {});
-	assertEquals(callCount, 1);
-	assertEquals(derived.get(), "a-b-c");
+	assert.deepEqual(callCount, 1);
+	assert.deepEqual(derived.get(), "a-b-c");
 
 	// Changing one store should call deriveFn once
 	store1.set("x");
-	assertEquals(callCount, 2);
-	assertEquals(derived.get(), "x-b-c");
+	assert.deepEqual(callCount, 2);
+	assert.deepEqual(derived.get(), "x-b-c");
 
 	// Changing another store should call deriveFn once more
 	store2.set("y");
-	assertEquals(callCount, 3);
-	assertEquals(derived.get(), "x-y-c");
+	assert.deepEqual(callCount, 3);
+	assert.deepEqual(derived.get(), "x-y-c");
 
 	unsub();
 
 	// After unsubscribe, changes should not call deriveFn
 	store3.set("z");
-	assertEquals(callCount, 3);
+	assert.deepEqual(callCount, 3);
 
 	// Resubscribing should call deriveFn exactly once
 	const unsub2 = derived.subscribe(() => {});
-	assertEquals(callCount, 4);
-	assertEquals(derived.get(), "x-y-z");
+	assert.deepEqual(callCount, 4);
+	assert.deepEqual(derived.get(), "x-y-z");
 
 	unsub2();
 });
 
-Deno.test("derived undefined input", () => {
+test("derived undefined input", () => {
 	const log: any[] = [];
 	const call_log: any[] = [];
 	const store = createStore<any>("foo");
@@ -216,13 +220,13 @@ Deno.test("derived undefined input", () => {
 
 	//
 	store.set(undefined);
-	assertEquals(derived.get(), undefined);
-	assertEquals(call_log.join(";"), "[foo];[undefined]");
+	assert.deepEqual(derived.get(), undefined);
+	assert.deepEqual(call_log.join(";"), "[foo];[undefined]");
 
 	unsub();
 });
 
-Deno.test("derived async", async () => {
+test("derived async", async () => {
 	const log: any[] = [];
 	const store = createStore("a");
 	const store2 = createStore(1);
@@ -233,27 +237,27 @@ Deno.test("derived async", async () => {
 
 	const unsub = derived.subscribe((v) => log.push(v));
 
-	assertEquals(derived.get(), undefined);
+	assert.deepEqual(derived.get(), undefined);
 
 	await sleep(5);
 
-	assertEquals(derived.get(), "a,1");
+	assert.deepEqual(derived.get(), "a,1");
 
 	store.set("b");
 
-	assertEquals(derived.get(), "a,1");
+	assert.deepEqual(derived.get(), "a,1");
 
 	await sleep(5);
 
-	assertEquals(derived.get(), "b,1");
+	assert.deepEqual(derived.get(), "b,1");
 
 	// note that undefined is stringified as null
-	assertEquals(JSON.stringify(log), '[null,"a,1","b,1"]');
+	assert.deepEqual(JSON.stringify(log), '[null,"a,1","b,1"]');
 
 	unsub();
 });
 
-Deno.test("persistence error handling with onPersistError", () => {
+test("persistence error handling with onPersistError", () => {
 	const errors: unknown[] = [];
 	const persist = () => {
 		throw new Error("Persistence failed!");
@@ -265,16 +269,16 @@ Deno.test("persistence error handling with onPersistError", () => {
 	});
 
 	// Initial persist should capture error
-	assertEquals(errors.length, 1);
+	assert.deepEqual(errors.length, 1);
 	assert(errors[0] instanceof Error);
-	assertEquals((errors[0] as Error).message, "Persistence failed!");
+	assert.deepEqual((errors[0] as Error).message, "Persistence failed!");
 
 	// Set should also capture error
 	store.set("bar");
-	assertEquals(errors.length, 2);
+	assert.deepEqual(errors.length, 2);
 });
 
-Deno.test("persistence error handling with default warning", () => {
+test("persistence error handling with default warning", () => {
 	const originalWarn = console.warn;
 	const warnings: any[] = [];
 	console.warn = (...args: any[]) => warnings.push(args);
@@ -287,90 +291,90 @@ Deno.test("persistence error handling with default warning", () => {
 		const store = createStore("foo", { persist });
 
 		// Should have warned on initial persist
-		assertEquals(warnings.length, 1);
-		assertEquals(warnings[0][0], "Store persistence failed:");
+		assert.deepEqual(warnings.length, 1);
+		assert.deepEqual(warnings[0][0], "Store persistence failed:");
 
 		store.set("bar");
-		assertEquals(warnings.length, 2);
+		assert.deepEqual(warnings.length, 2);
 	} finally {
 		console.warn = originalWarn;
 	}
 });
 
-Deno.test("setting same value twice does not notify subscribers", () => {
+test("setting same value twice does not notify subscribers", () => {
 	const log: any[] = [];
 	const store = createStore("foo");
 
 	store.subscribe((v) => log.push(v));
-	assertEquals(log.length, 1); // initial call
+	assert.deepEqual(log.length, 1); // initial call
 
 	store.set("foo"); // same value
-	assertEquals(log.length, 1); // should not notify
+	assert.deepEqual(log.length, 1); // should not notify
 
 	store.set("bar"); // different value
-	assertEquals(log.length, 2); // should notify
+	assert.deepEqual(log.length, 2); // should notify
 
 	store.set("bar"); // same value again
-	assertEquals(log.length, 2); // should not notify
+	assert.deepEqual(log.length, 2); // should not notify
 });
 
-Deno.test("setting same object reference does not notify", () => {
+test("setting same object reference does not notify", () => {
 	const log: any[] = [];
 	const obj = { foo: "bar" };
 	const store = createStore(obj);
 
 	store.subscribe((v) => log.push(v));
-	assertEquals(log.length, 1); // initial call
+	assert.deepEqual(log.length, 1); // initial call
 
 	store.set(obj); // same reference
-	assertEquals(log.length, 1); // should not notify
+	assert.deepEqual(log.length, 1); // should not notify
 
 	store.set({ foo: "bar" }); // different reference
-	assertEquals(log.length, 2); // should notify
+	assert.deepEqual(log.length, 2); // should notify
 });
 
-Deno.test("falsy values are handled correctly", () => {
+test("falsy values are handled correctly", () => {
 	const store = createStore<any>(null);
-	assertEquals(store.get(), null);
+	assert.deepEqual(store.get(), null);
 
 	store.set(undefined);
-	assertEquals(store.get(), undefined);
+	assert.deepEqual(store.get(), undefined);
 
 	store.set(0);
-	assertEquals(store.get(), 0);
+	assert.deepEqual(store.get(), 0);
 
 	store.set(false);
-	assertEquals(store.get(), false);
+	assert.deepEqual(store.get(), false);
 
 	store.set("");
-	assertEquals(store.get(), "");
+	assert.deepEqual(store.get(), "");
 
 	store.set(NaN);
 	assert(Number.isNaN(store.get()));
 });
 
-Deno.test("memory persistor clear and remove", () => {
+test("memory persistor clear and remove", () => {
 	const p1 = createStoragePersistor("key1", "memory");
 	const p2 = createStoragePersistor("key2", "memory");
 
 	p1.set("value1");
 	p2.set("value2");
 
-	assertEquals(p1.get(), "value1");
-	assertEquals(p2.get(), "value2");
+	assert.deepEqual(p1.get(), "value1");
+	assert.deepEqual(p2.get(), "value2");
 
 	// Remove only key1
 	p1.remove();
-	assertEquals(p1.get(), undefined);
-	assertEquals(p2.get(), "value2");
+	assert.deepEqual(p1.get(), undefined);
+	assert.deepEqual(p2.get(), "value2");
 
 	// Clear all
 	p2.clear();
-	assertEquals(p1.get(), undefined);
-	assertEquals(p2.get(), undefined);
+	assert.deepEqual(p1.get(), undefined);
+	assert.deepEqual(p2.get(), undefined);
 });
 
-Deno.test("createStorageStore with invalid storage type", () => {
+test("createStorageStore with invalid storage type", () => {
 	const originalWarn = console.warn;
 	const warnings: any[] = [];
 	console.warn = (...args: any[]) => warnings.push(args);
@@ -378,99 +382,87 @@ Deno.test("createStorageStore with invalid storage type", () => {
 	try {
 		const store = createStorageStore("key", "invalid" as any, "default");
 
-		assertEquals(warnings.length, 1);
+		assert.deepEqual(warnings.length, 1);
 		assert(warnings[0][0].includes("Ignoring invalid storageType"));
 
 		// Should still work with fallback to session
-		assertEquals(store.get(), "default");
+		assert.deepEqual(store.get(), "default");
 	} finally {
 		console.warn = originalWarn;
 	}
 });
 
-Deno.test("invalid arguments - subscribe requires function", () => {
+test("invalid arguments - subscribe requires function", () => {
 	const store = createStore("foo");
 
-	assertThrows(
-		() => store.subscribe("not a function" as any),
-		TypeError,
-		"Expecting function arg",
-	);
+	assert.throws(() => store.subscribe("not a function" as any), {
+		name: "TypeError",
+		message: /Expecting function arg/,
+	});
 });
 
-Deno.test("invalid arguments - update requires function", () => {
+test("invalid arguments - update requires function", () => {
 	const store = createStore("foo");
 
-	assertThrows(
-		() => store.update("not a function" as any),
-		TypeError,
-		"Expecting function arg",
-	);
+	assert.throws(() => store.update("not a function" as any), {
+		name: "TypeError",
+		message: /Expecting function arg/,
+	});
 });
 
-Deno.test("invalid arguments - derived subscribe requires function", () => {
+test("invalid arguments - derived subscribe requires function", () => {
 	const store = createStore("foo");
 	const derived = createDerivedStore([store], ([v]) => v);
 
-	assertThrows(
-		() => derived.subscribe("not a function" as any),
-		TypeError,
-		"Expecting function arg",
-	);
+	assert.throws(() => derived.subscribe("not a function" as any), {
+		name: "TypeError",
+		message: /Expecting function arg/,
+	});
 });
 
-Deno.test("invalid arguments - derived stores must be array of stores", () => {
-	assertThrows(
-		() => createDerivedStore(["not a store"] as any, () => {}),
-		TypeError,
-		"Expecting array of StoreLike objects",
-	);
+test("invalid arguments - derived stores must be array of stores", () => {
+	assert.throws(() => createDerivedStore(["not a store"] as any, () => {}), {
+		name: "TypeError",
+		message: /Expecting array of StoreLike objects/,
+	});
 });
 
-Deno.test("invalid arguments - deriveFn must be function", () => {
+test("invalid arguments - deriveFn must be function", () => {
 	const store = createStore("foo");
 
-	assertThrows(
-		() => createDerivedStore([store], "not a function" as any),
-		TypeError,
-		"Expecting second argument to be the derivative function",
-	);
+	assert.throws(() => createDerivedStore([store], "not a function" as any), {
+		name: "TypeError",
+		message: /Expecting second argument to be the derivative function/,
+	});
 });
 
-Deno.test("invalid arguments - deriveFn must accept at least 1 argument", () => {
+test("invalid arguments - deriveFn must accept at least 1 argument", () => {
 	const store = createStore("foo");
 
-	assertThrows(
-		() => createDerivedStore([store], (() => {}) as any),
-		TypeError,
-		"Expecting the derivative function to accept at least 1 argument",
-	);
+	assert.throws(() => createDerivedStore([store], (() => {}) as any), {
+		name: "TypeError",
+		message: /Expecting the derivative function to accept at least 1 argument/,
+	});
 
 	// 3+ args is now accepted (treated as async via length > 1, extra args ignored).
 	// Matches Svelte's behavior of using length > 1 to detect async deriveFns.
-	const derived = createDerivedStore(
-		[store],
-		((vals: any[], set: any) => set(vals.join())) as any,
-	);
+	const derived = createDerivedStore([store], ((vals: any[], set: any) =>
+		set(vals.join())) as any);
 	const unsub = derived.subscribe(() => {});
-	assertEquals(derived.get(), "foo");
+	assert.deepEqual(derived.get(), "foo");
 	unsub();
 });
 
-Deno.test("derived store persistence error handling", () => {
+test("derived store persistence error handling", () => {
 	const errors: unknown[] = [];
 	const store = createStore("foo");
 
-	const derived = createDerivedStore(
-		[store],
-		([v]) => v.toUpperCase(),
-		{
-			persist: () => {
-				throw new Error("Derived persist failed!");
-			},
-			onPersistError: (e) => errors.push(e),
+	const derived = createDerivedStore([store], ([v]) => v.toUpperCase(), {
+		persist: () => {
+			throw new Error("Derived persist failed!");
 		},
-	);
+		onPersistError: (e) => errors.push(e),
+	});
 
 	const unsub = derived.subscribe(() => {});
 
@@ -487,7 +479,7 @@ Deno.test("derived store persistence error handling", () => {
 
 // --- Regression tests for fixes in 2.5.0 -----------------------------------
 
-Deno.test("BUG-1: createStorageStore round-trips falsy persisted values", () => {
+test("BUG-1: createStorageStore round-trips falsy persisted values", () => {
 	// Each falsy value must survive a round-trip via the persistor and not be
 	// silently replaced by `initial`. Memory persistor used to keep tests hermetic.
 	const cases: { key: string; persisted: any; initial: any }[] = [
@@ -501,11 +493,11 @@ Deno.test("BUG-1: createStorageStore round-trips falsy persisted values", () => 
 		const seed = createStoragePersistor<any>(c.key, "memory");
 		seed.set(c.persisted);
 		const store = createStorageStore<any>(c.key, "memory", c.initial);
-		assertEquals(store.get(), c.persisted, `key=${c.key}`);
+		assert.deepEqual(store.get(), c.persisted, `key=${c.key}`);
 	}
 });
 
-Deno.test("BUG-2: derived unsubscribe is idempotent (double-unsub does not corrupt state)", () => {
+test("BUG-2: derived unsubscribe is idempotent (double-unsub does not corrupt state)", () => {
 	const source = createStore("a");
 	const derived = createDerivedStore([source], ([v]) => `${v}!`);
 
@@ -519,11 +511,11 @@ Deno.test("BUG-2: derived unsubscribe is idempotent (double-unsub does not corru
 	const unsub2 = derived.subscribe((v) => seen2.push(v));
 	source.set("b");
 
-	assertEquals(seen2, ["a!", "b!"]);
+	assert.deepEqual(seen2, ["a!", "b!"]);
 	unsub2();
 });
 
-Deno.test("BUG-3: persistor.get distinguishes missing key from stored falsy string", () => {
+test("BUG-3: persistor.get distinguishes missing key from stored falsy string", () => {
 	// Simulates a key that holds the JSON for "" (empty string). The previous
 	// `item ? ...` check would treat this as "missing" and return undefined.
 	const fakeStorage = new Map<string, string>();
@@ -544,28 +536,25 @@ Deno.test("BUG-3: persistor.get distinguishes missing key from stored falsy stri
 	// emulate the get path directly: a stored '""' must round-trip as "".
 	wrapped.setItem("k", JSON.stringify(""));
 	const item = wrapped.getItem("k");
-	assertEquals(item, '""');
+	assert.deepEqual(item, '""');
 	const parsed = item == null ? undefined : JSON.parse(item);
-	assertEquals(parsed, "");
+	assert.deepEqual(parsed, "");
 });
 
-Deno.test("BUG-4: stale async derived set after unsubscribe is dropped", async () => {
+test("BUG-4: stale async derived set after unsubscribe is dropped", async () => {
 	const source = createStore(1);
 	let pendingSet: ((v: number) => void) | null = null;
 
-	const derived = createDerivedStore<number>(
-		[source],
-		(([n]: any[], set: any) => {
-			// capture set so we can fire it AFTER unsubscribing
-			pendingSet = (v) => set(v);
-			set(n * 10);
-		}) as any,
-	);
+	const derived = createDerivedStore<number>([source], (([n]: any[], set: any) => {
+		// capture set so we can fire it AFTER unsubscribing
+		pendingSet = (v) => set(v);
+		set(n * 10);
+	}) as any);
 
 	// First subscribe cycle
 	let seen1: number | undefined;
 	const unsub = derived.subscribe((v) => (seen1 = v));
-	assertEquals(seen1, 10);
+	assert.deepEqual(seen1, 10);
 
 	// Unsubscribe and then fire the captured (now-stale) async set
 	unsub();
@@ -575,23 +564,24 @@ Deno.test("BUG-4: stale async derived set after unsubscribe is dropped", async (
 	// New subscribe cycle must NOT see 999 — it should re-derive from source
 	let seen2: number | undefined;
 	const unsub2 = derived.subscribe((v) => (seen2 = v));
-	assertEquals(seen2, 10);
+	assert.deepEqual(seen2, 10);
 	unsub2();
 });
 
-Deno.test("BUG-5: deriveFn with 3+ args is accepted (treated as async)", () => {
+test("BUG-5: deriveFn with 3+ args is accepted (treated as async)", () => {
 	const source = createStore("hello");
 	// 3 args — extra arg ignored, async branch picked because length > 1
-	const derived = createDerivedStore<string>(
-		[source],
-		((vals: any[], set: any, _extra: any) => set(vals.join("|"))) as any,
-	);
+	const derived = createDerivedStore<string>([source], ((
+		vals: any[],
+		set: any,
+		_extra: any,
+	) => set(vals.join("|"))) as any);
 	const unsub = derived.subscribe(() => {});
-	assertEquals(derived.get(), "hello");
+	assert.deepEqual(derived.get(), "hello");
 	unsub();
 });
 
-Deno.test("BUG-6: derived created but never subscribed does not subscribe to sources", () => {
+test("BUG-6: derived created but never subscribed does not subscribe to sources", () => {
 	let subscribeCount = 0;
 	const fakeSource: any = {
 		subscribe(cb: any) {
@@ -605,61 +595,60 @@ Deno.test("BUG-6: derived created but never subscribed does not subscribe to sou
 	createDerivedStore([fakeSource], ([v]) => v);
 
 	// Construction alone must NOT subscribe to the source.
-	assertEquals(subscribeCount, 0);
+	assert.deepEqual(subscribeCount, 0);
 });
 
-Deno.test("DF-1: createDerivedStore accepts a single store (not just array)", () => {
+test("DF-1: createDerivedStore accepts a single store (not just array)", () => {
 	const source = createStore(3);
 	const doubled = createDerivedStore(source, (n) => n * 2);
 
-	assertEquals(doubled.get(), 6);
+	assert.deepEqual(doubled.get(), 6);
 
 	const seen: number[] = [];
 	const unsub = doubled.subscribe((v) => seen.push(v));
 	source.set(5);
 	source.set(10);
-	assertEquals(seen, [6, 10, 20]);
+	assert.deepEqual(seen, [6, 10, 20]);
 	unsub();
 });
 
-Deno.test("DF-1: invalid single source throws", () => {
-	assertThrows(
-		() => createDerivedStore("not a store" as any, (v: any) => v),
-		TypeError,
-		"Expecting a StoreLike object",
-	);
+test("DF-1: invalid single source throws", () => {
+	assert.throws(() => createDerivedStore("not a store" as any, (v: any) => v), {
+		name: "TypeError",
+		message: /Expecting a StoreLike object/,
+	});
 });
 
-Deno.test("DF-4: memory persistor with shared:false is isolated", () => {
+test("DF-4: memory persistor with shared:false is isolated", () => {
 	const a = createStoragePersistor<string>("iso-key", "memory", { shared: false });
 	const b = createStoragePersistor<string>("iso-key", "memory", { shared: false });
 
 	a.set("A");
 	b.set("B");
-	assertEquals(a.get(), "A");
-	assertEquals(b.get(), "B");
+	assert.deepEqual(a.get(), "A");
+	assert.deepEqual(b.get(), "B");
 
 	// Clearing one must not clear the other
 	a.clear();
-	assertEquals(a.get(), undefined);
-	assertEquals(b.get(), "B");
+	assert.deepEqual(a.get(), undefined);
+	assert.deepEqual(b.get(), "B");
 });
 
-Deno.test("DF-6: eagerPersist:false skips initial persist call", () => {
+test("DF-6: eagerPersist:false skips initial persist call", () => {
 	let calls = 0;
 	const persist = () => {
 		calls++;
 	};
 
 	createStore("foo", { persist, eagerPersist: false });
-	assertEquals(calls, 0);
+	assert.deepEqual(calls, 0);
 
 	// Default (eager) still persists once at construction
 	createStore("foo", { persist });
-	assertEquals(calls, 1);
+	assert.deepEqual(calls, 1);
 });
 
-Deno.test("DF-8: onError receives topic and isWildcard context from pubsub", () => {
+test("DF-8: onError receives topic and isWildcard context from pubsub", () => {
 	const captured: { topic?: string; isWildcard?: boolean }[] = [];
 	const store = createStore("foo", {
 		onError: (_e, topic, isWildcard) => captured.push({ topic, isWildcard }),
@@ -672,14 +661,14 @@ Deno.test("DF-8: onError receives topic and isWildcard context from pubsub", () 
 	armed = true;
 	store.set("bar"); // triggers subscriber error during publish
 
-	assertEquals(captured.length, 1);
-	assertEquals(captured[0].topic, "change");
-	assertEquals(captured[0].isWildcard, false);
+	assert.deepEqual(captured.length, 1);
+	assert.deepEqual(captured[0]!.topic, "change");
+	assert.deepEqual(captured[0]!.isWildcard, false);
 });
 
 // --- Regression tests for fixes in 3.0.0 -----------------------------------
 
-Deno.test("BUG-7: derived subscribe rolls back state when initial cb throws", () => {
+test("BUG-7: derived subscribe rolls back state when initial cb throws", () => {
 	const errors: Error[] = [];
 	const source = createStore("a");
 	const derived = createDerivedStore([source], ([v]) => `${v}!`, {
@@ -695,8 +684,8 @@ Deno.test("BUG-7: derived subscribe rolls back state when initial cb throws", ()
 	const throwerUnsub = derived.subscribe(() => {
 		throw new Error("boom");
 	});
-	assertEquals(errors.length, 1);
-	assertEquals(errors[0].message, "boom");
+	assert.deepEqual(errors.length, 1);
+	assert.deepEqual(errors[0]!.message, "boom");
 
 	// A fresh subscriber must observe live source updates — i.e., the source
 	// was NOT left permanently subscribed with a stale generation.
@@ -705,9 +694,9 @@ Deno.test("BUG-7: derived subscribe rolls back state when initial cb throws", ()
 	source.set("b");
 	source.set("c");
 
-	assertEquals(seen, ["a!", "b!", "c!"]);
+	assert.deepEqual(seen, ["a!", "b!", "c!"]);
 	// Each source change re-fired the thrower; errors accumulate via onError.
-	assertEquals(errors.length, 3);
+	assert.deepEqual(errors.length, 3);
 
 	throwerUnsub();
 	unsub();
@@ -715,11 +704,11 @@ Deno.test("BUG-7: derived subscribe rolls back state when initial cb throws", ()
 	// After the last real unsub, sources must be torn down — a subsequent set
 	// must not notify anybody.
 	source.set("d");
-	assertEquals(seen.length, 3);
-	assertEquals(errors.length, 3);
+	assert.deepEqual(seen.length, 3);
+	assert.deepEqual(errors.length, 3);
 });
 
-Deno.test("BUG-8: derived subscribe rolls back when deriveFn throws initially", () => {
+test("BUG-8: derived subscribe rolls back when deriveFn throws initially", () => {
 	const source = createStore("a");
 	let shouldThrow = true;
 	const derived = createDerivedStore([source], ([v]) => {
@@ -728,11 +717,10 @@ Deno.test("BUG-8: derived subscribe rolls back when deriveFn throws initially", 
 	});
 
 	// First subscribe throws from deriveFn — state must be rolled back.
-	assertThrows(
-		() => derived.subscribe(() => {}),
-		Error,
-		"derive boom",
-	);
+	assert.throws(() => derived.subscribe(() => {}), {
+		name: "Error",
+		message: /derive boom/,
+	});
 
 	// New subscribe-cycle should work cleanly.
 	shouldThrow = false;
@@ -740,11 +728,11 @@ Deno.test("BUG-8: derived subscribe rolls back when deriveFn throws initially", 
 	const unsub = derived.subscribe((v) => seen.push(v));
 	source.set("b");
 
-	assertEquals(seen, ["a!", "b!"]);
+	assert.deepEqual(seen, ["a!", "b!"]);
 	unsub();
 });
 
-Deno.test("BUG-9: derived onError is invoked on subscriber errors", () => {
+test("BUG-9: derived onError is invoked on subscriber errors", () => {
 	const errors: Error[] = [];
 	const source = createStore("a");
 	const derived = createDerivedStore([source], ([v]) => v, {
@@ -758,11 +746,11 @@ Deno.test("BUG-9: derived onError is invoked on subscriber errors", () => {
 	armed = true;
 	source.set("b");
 
-	assertEquals(errors.length, 1);
-	assertEquals(errors[0].message, "boom");
+	assert.deepEqual(errors.length, 1);
+	assert.deepEqual(errors[0]!.message, "boom");
 });
 
-Deno.test("BUG-10: derived persist fires only on actual value change", () => {
+test("BUG-10: derived persist fires only on actual value change", () => {
 	const persistCalls: number[] = [];
 	const source = createStore({ a: 1, b: 2 });
 
@@ -773,26 +761,26 @@ Deno.test("BUG-10: derived persist fires only on actual value change", () => {
 
 	const unsub = derived.subscribe(() => {});
 	// Initial derivation produces a real value ≠ initialValue (undefined) → persist fires once.
-	assertEquals(persistCalls, [1]);
+	assert.deepEqual(persistCalls, [1]);
 
 	// Change `b` only — derived value stays at 1. persist must NOT fire.
 	source.set({ a: 1, b: 3 });
-	assertEquals(persistCalls, [1]);
+	assert.deepEqual(persistCalls, [1]);
 
 	// Change `a` — derived value changes. persist fires.
 	source.set({ a: 2, b: 3 });
-	assertEquals(persistCalls, [1, 2]);
+	assert.deepEqual(persistCalls, [1, 2]);
 
 	unsub();
 });
 
-Deno.test("BUG-11: createStorageStore does not re-persist the value it just loaded", () => {
+test("BUG-11: createStorageStore does not re-persist the value it just loaded", () => {
 	// Hook into the shared memory Map via any persistor's __raw() to spy on writes.
 	const spy = createStoragePersistor<string>("__bug11-probe", "memory");
 	const sharedMap = spy.__raw() as Map<string, unknown>;
 	const origSet = sharedMap.set.bind(sharedMap);
 	let writesForKey = 0;
-	const spiedSet = function (k: string, v: unknown) {
+	const spiedSet = (k: string, v: unknown) => {
 		if (k === "bug11-key") writesForKey++;
 		return origSet(k, v);
 	};
@@ -805,12 +793,16 @@ Deno.test("BUG-11: createStorageStore does not re-persist the value it just load
 
 		// Construct a storage store — it should NOT write back the value it just read.
 		const store = createStorageStore<string>("bug11-key", "memory", "fallback");
-		assertEquals(writesForKey, 0, "construction must not re-persist the loaded value");
-		assertEquals(store.get(), "pre-existing");
+		assert.deepEqual(
+			writesForKey,
+			0,
+			"construction must not re-persist the loaded value",
+		);
+		assert.deepEqual(store.get(), "pre-existing");
 
 		// Writing a new value still persists.
 		store.set("changed");
-		assertEquals(writesForKey, 1);
+		assert.deepEqual(writesForKey, 1);
 
 		// --- Also verify the "empty key" path still eagerly persists `initial` ---
 		origSet.call(sharedMap, "bug11-fresh-key", undefined);
@@ -820,14 +812,18 @@ Deno.test("BUG-11: createStorageStore does not re-persist the value it just load
 		// With no pre-existing value, eagerPersist should fire once so storage
 		// reflects `initial` immediately.
 		let freshKeyWrites = 0;
-		const freshSpy = function (k: string, v: unknown) {
+		const freshSpy = (k: string, v: unknown) => {
 			if (k === "bug11-fresh-key") freshKeyWrites++;
 			return origSet(k, v);
 		};
 		(sharedMap as unknown as { set: typeof freshSpy }).set = freshSpy;
 
 		createStorageStore<string>("bug11-fresh-key", "memory", "seed");
-		assertEquals(freshKeyWrites, 1, "empty-key path must eagerly install initial");
+		assert.deepEqual(
+			freshKeyWrites,
+			1,
+			"empty-key path must eagerly install initial",
+		);
 	} finally {
 		// Restore the Map prototype binding.
 		(sharedMap as unknown as { set: Map<string, unknown>["set"] }).set = origSet;
@@ -836,7 +832,7 @@ Deno.test("BUG-11: createStorageStore does not re-persist the value it just load
 	}
 });
 
-Deno.test("DF-9: derived get() on inactive sync deriveFn does not subscribe sources", () => {
+test("DF-9: derived get() on inactive sync deriveFn does not subscribe sources", () => {
 	let sourceSubscribes = 0;
 	const inner = createStore(5);
 	const source: any = {
@@ -850,31 +846,31 @@ Deno.test("DF-9: derived get() on inactive sync deriveFn does not subscribe sour
 	const derived = createDerivedStore(source, (n: any) => n * 2);
 
 	// Baseline: construction doesn't subscribe (BUG-6 already guards that).
-	assertEquals(sourceSubscribes, 0);
+	assert.deepEqual(sourceSubscribes, 0);
 
 	// Multiple inactive get()s: no source subscription churn on the fast path.
-	assertEquals(derived.get(), 10);
-	assertEquals(derived.get(), 10);
-	assertEquals(derived.get(), 10);
-	assertEquals(sourceSubscribes, 0, "inactive get() must not subscribe sources");
+	assert.deepEqual(derived.get(), 10);
+	assert.deepEqual(derived.get(), 10);
+	assert.deepEqual(derived.get(), 10);
+	assert.deepEqual(sourceSubscribes, 0, "inactive get() must not subscribe sources");
 
 	// Source change visible via get() when inactive (fast path re-reads source).
 	inner.set(7);
-	assertEquals(derived.get(), 14);
-	assertEquals(sourceSubscribes, 0);
+	assert.deepEqual(derived.get(), 14);
+	assert.deepEqual(sourceSubscribes, 0);
 
 	// Real subscribe still works and still counts.
 	const unsub = derived.subscribe(() => {});
-	assertEquals(sourceSubscribes, 1);
+	assert.deepEqual(sourceSubscribes, 1);
 	unsub();
 });
 
-Deno.test("DF-10: derived get() on inactive async deriveFn does not schedule async work", async () => {
+test("DF-10: derived get() on inactive async deriveFn does not schedule async work", async () => {
 	let scheduled = 0;
 	const source = createStore(1);
 	const derived = createDerivedStore<number>(
 		[source],
-		(([n]: number[], set: any) => {
+		(([n]: [number], set: any) => {
 			scheduled++;
 			setTimeout(() => set(n * 10), 0);
 		}) as any,
@@ -892,10 +888,10 @@ Deno.test("DF-10: derived get() on inactive async deriveFn does not schedule asy
 	derived.get();
 	derived.get();
 	derived.get();
-	assertEquals(scheduled, before, "inactive async get() must not re-schedule work");
+	assert.deepEqual(scheduled, before, "inactive async get() must not re-schedule work");
 });
 
-Deno.test("DF-11: re-entrant set preserves consistent notification ordering", () => {
+test("DF-11: re-entrant set preserves consistent notification ordering", () => {
 	const store = createStore("init");
 	const log: string[] = [];
 	let trigger = false;
@@ -918,29 +914,29 @@ Deno.test("DF-11: re-entrant set preserves consistent notification ordering", ()
 	store.set("A");
 
 	// Expected: every subscriber sees "A" before "B" (no nested-publish reorder).
-	assertEquals(log, ["A:A", "B:A", "A:B", "B:B"]);
-	assertEquals(store.get(), "B");
+	assert.deepEqual(log, ["A:A", "B:A", "A:B", "B:B"]);
+	assert.deepEqual(store.get(), "B");
 });
 
-Deno.test("DF-12: custom equality suppresses redundant notifications", () => {
+test("DF-12: custom equality suppresses redundant notifications", () => {
 	const log: unknown[] = [];
 	const shapeEqual = (a: unknown, b: unknown) =>
 		JSON.stringify(a) === JSON.stringify(b);
 	const store = createStore({ x: 1 }, { equal: shapeEqual });
 
 	store.subscribe((v) => log.push(v));
-	assertEquals(log.length, 1);
+	assert.deepEqual(log.length, 1);
 
 	// Different reference, same shape → no notify.
 	store.set({ x: 1 });
-	assertEquals(log.length, 1);
+	assert.deepEqual(log.length, 1);
 
 	// Different shape → notify.
 	store.set({ x: 2 });
-	assertEquals(log.length, 2);
+	assert.deepEqual(log.length, 2);
 });
 
-Deno.test("DF-13: initial subscribe cb error routed to onError instead of throwing", () => {
+test("DF-13: initial subscribe cb error routed to onError instead of throwing", () => {
 	const errors: Error[] = [];
 	const store = createStore("hi", { onError: (e) => errors.push(e) });
 
@@ -949,19 +945,19 @@ Deno.test("DF-13: initial subscribe cb error routed to onError instead of throwi
 		throw new Error("boom");
 	});
 
-	assertEquals(errors.length, 1);
-	assertEquals(errors[0].message, "boom");
+	assert.deepEqual(errors.length, 1);
+	assert.deepEqual(errors[0]!.message, "boom");
 
 	// Subscription must still be alive — a later set() triggers the cb again.
 	store.set("bye");
-	assertEquals(errors.length, 2);
+	assert.deepEqual(errors.length, 2);
 
 	unsub();
 	store.set("ignored");
-	assertEquals(errors.length, 2);
+	assert.deepEqual(errors.length, 2);
 });
 
-Deno.test("DF-14: initial subscribe cb error logs to console.error when no onError", () => {
+test("DF-14: initial subscribe cb error logs to console.error when no onError", () => {
 	const originalError = console.error;
 	const calls: unknown[][] = [];
 	console.error = (...args: unknown[]) => calls.push(args);
@@ -972,14 +968,14 @@ Deno.test("DF-14: initial subscribe cb error logs to console.error when no onErr
 		store.subscribe(() => {
 			throw new Error("boom");
 		});
-		assertEquals(calls.length, 1);
-		assert(String(calls[0][0]).includes("change"));
+		assert.deepEqual(calls.length, 1);
+		assert(String(calls[0]![0]).includes("change"));
 	} finally {
 		console.error = originalError;
 	}
 });
 
-Deno.test("DF-15: Unsubscribe supports Symbol.dispose", () => {
+test("DF-15: Unsubscribe supports Symbol.dispose", () => {
 	const store = createStore("x");
 	let notified = 0;
 	const unsub = store.subscribe(() => notified++);
@@ -990,10 +986,10 @@ Deno.test("DF-15: Unsubscribe supports Symbol.dispose", () => {
 	// Dispose via Symbol.dispose is equivalent to calling the function.
 	(unsub as any)[Symbol.dispose]();
 	store.set("y");
-	assertEquals(notified, 1, "disposed subscription must not be notified");
+	assert.deepEqual(notified, 1, "disposed subscription must not be notified");
 });
 
-Deno.test("DF-15: derived Unsubscribe supports Symbol.dispose", () => {
+test("DF-15: derived Unsubscribe supports Symbol.dispose", () => {
 	const src = createStore(1);
 	const derived = createDerivedStore(src, (n) => n * 2);
 	let notified = 0;
@@ -1003,12 +999,13 @@ Deno.test("DF-15: derived Unsubscribe supports Symbol.dispose", () => {
 
 	(unsub as any)[Symbol.dispose]();
 	src.set(2);
-	assertEquals(notified, 1);
+	assert.deepEqual(notified, 1);
 });
 
-Deno.test("DF-16: custom serialize/deserialize for local/session storage", () => {
-	// Deno (without `--location`) may expose localStorage as a non-writable
-	// property on globalThis, so simple assignment silently fails. Use
+test("DF-16: custom serialize/deserialize for local/session storage", () => {
+	// Runtimes expose localStorage on globalThis as an accessor or a non-writable
+	// property (Node returns undefined without `--localstorage-file`, Deno may
+	// without `--location`), so simple assignment can silently fail. Use
 	// Object.defineProperty so the mock reliably takes effect.
 	const mock: Record<string, string> = {};
 	const originalDescriptor = Object.getOwnPropertyDescriptor(
@@ -1049,26 +1046,25 @@ Deno.test("DF-16: custom serialize/deserialize for local/session storage", () =>
 		});
 
 		p.set({ when: "2026-01-01" });
-		assertEquals(serializeCalls, 1);
-		assertEquals(mock["df16"], 'CUSTOM::{"when":"2026-01-01"}');
+		assert.deepEqual(serializeCalls, 1);
+		assert.deepEqual(mock.df16, 'CUSTOM::{"when":"2026-01-01"}');
 
 		const got = p.get();
-		assertEquals(deserializeCalls, 1);
-		assertEquals(got, { when: "2026-01-01" });
+		assert.deepEqual(deserializeCalls, 1);
+		assert.deepEqual(got, { when: "2026-01-01" });
 
 		p.remove();
-		assertEquals(p.get(), undefined);
+		assert.deepEqual(p.get(), undefined);
 	} finally {
 		if (originalDescriptor) {
 			Object.defineProperty(globalThis, "localStorage", originalDescriptor);
 		} else {
-			// deno-lint-ignore no-explicit-any
 			delete (globalThis as any).localStorage;
 		}
 	}
 });
 
-Deno.test("DF-17: createDerivedStore forwards onError/persist/onPersistError/equal", () => {
+test("DF-17: createDerivedStore forwards onError/persist/onPersistError/equal", () => {
 	const errors: Error[] = [];
 	const persistCalls: string[] = [];
 	const persistErrors: unknown[] = [];
@@ -1092,16 +1088,16 @@ Deno.test("DF-17: createDerivedStore forwards onError/persist/onPersistError/equ
 	// With `equal: () => true`, even the first real set from undefined → "A"
 	// is treated as unchanged (true ⇒ no publish, no persist). But the initial
 	// callback still runs once with the cached value (initialValue=undefined).
-	assertEquals(fired, 1);
-	assertEquals(persistCalls, []);
+	assert.deepEqual(fired, 1);
+	assert.deepEqual(persistCalls, [] as string[]);
 
 	// Throw from a subscriber — onError must be hit.
 	const armedUnsub = derived.subscribe((_v) => {
 		throw new Error("sub-boom");
 	});
 	// armedUnsub's initial cb already threw → routed to onError (DF-13 behavior).
-	assertEquals(errors.length, 1);
-	assertEquals(errors[0].message, "sub-boom");
+	assert.deepEqual(errors.length, 1);
+	assert.deepEqual(errors[0]!.message, "sub-boom");
 
 	armedUnsub();
 	unsub();
@@ -1118,37 +1114,37 @@ Deno.test("DF-17: createDerivedStore forwards onError/persist/onPersistError/equ
 	}).subscribe(() => {});
 
 	assert(persistErrors.length >= 1);
-	assertEquals((persistErrors[0] as Error).message, "persist-boom");
+	assert.deepEqual((persistErrors[0] as Error).message, "persist-boom");
 });
 
 // BUG-12 / BUG-13: https://github.com/marianmeres/store/issues/1
 // Every `subscribe()` call is its own subscription, also when the same
 // function is passed more than once (matches Svelte's `writable` / `derived`).
 
-Deno.test("BUG-12: the same callback subscribed twice gives two independent subscriptions", () => {
+test("BUG-12: the same callback subscribed twice gives two independent subscriptions", () => {
 	const store = createStore(0);
 	const log: number[] = [];
 	const cb = (v: number) => log.push(v);
 
 	const unsub1 = store.subscribe(cb);
 	const unsub2 = store.subscribe(cb);
-	assertEquals(log, [0, 0]);
+	assert.deepEqual(log, [0, 0]);
 
 	// Both subscriptions are notified (previously only one was).
 	store.set(1);
-	assertEquals(log, [0, 0, 1, 1]);
+	assert.deepEqual(log, [0, 0, 1, 1]);
 
 	// Unsubscribing one must not cancel the other (previously it did).
 	unsub1();
 	store.set(2);
-	assertEquals(log, [0, 0, 1, 1, 2]);
+	assert.deepEqual(log, [0, 0, 1, 1, 2]);
 
 	unsub2();
 	store.set(3);
-	assertEquals(log, [0, 0, 1, 1, 2]);
+	assert.deepEqual(log, [0, 0, 1, 1, 2]);
 });
 
-Deno.test("BUG-12: derived — the same callback subscribed twice gives two independent subscriptions", () => {
+test("BUG-12: derived — the same callback subscribed twice gives two independent subscriptions", () => {
 	const source = createStore(0);
 	// Count live source subscriptions, to prove the derived store's subscriber
 	// counter stays in step with the subscriptions that actually receive values.
@@ -1171,26 +1167,26 @@ Deno.test("BUG-12: derived — the same callback subscribed twice gives two inde
 
 	const unsub1 = derived.subscribe(cb);
 	const unsub2 = derived.subscribe(cb);
-	assertEquals(log, [0, 0]);
-	assertEquals(sourceSubs, 1);
+	assert.deepEqual(log, [0, 0]);
+	assert.deepEqual(sourceSubs, 1);
 
 	source.set(1);
-	assertEquals(log, [0, 0, 2, 2]);
+	assert.deepEqual(log, [0, 0, 2, 2]);
 
 	// Previously: the remaining subscription went silent here while the source
 	// stayed subscribed and deriveFn kept running for nobody.
 	unsub1();
 	source.set(2);
-	assertEquals(log, [0, 0, 2, 2, 4]);
-	assertEquals(sourceSubs, 1);
+	assert.deepEqual(log, [0, 0, 2, 2, 4]);
+	assert.deepEqual(sourceSubs, 1);
 
 	unsub2();
-	assertEquals(sourceSubs, 0);
+	assert.deepEqual(sourceSubs, 0);
 	source.set(3);
-	assertEquals(log, [0, 0, 2, 2, 4]);
+	assert.deepEqual(log, [0, 0, 2, 2, 4]);
 });
 
-Deno.test("BUG-13: a stale unsubscribe does not cancel a later subscription of the same callback", () => {
+test("BUG-13: a stale unsubscribe does not cancel a later subscription of the same callback", () => {
 	const store = createStore(0);
 	const log: number[] = [];
 	const cb = (v: number) => log.push(v);
@@ -1202,14 +1198,14 @@ Deno.test("BUG-13: a stale unsubscribe does not cancel a later subscription of t
 	unsub1(); // repeated call of an already-used unsubscribe: must be a no-op
 
 	store.set(1);
-	assertEquals(log, [0, 0, 1]);
+	assert.deepEqual(log, [0, 0, 1]);
 
 	unsub2();
 	store.set(2);
-	assertEquals(log, [0, 0, 1]);
+	assert.deepEqual(log, [0, 0, 1]);
 });
 
-Deno.test("BUG-12: async subscriber rejections are still routed to onError", async () => {
+test("BUG-12: async subscriber rejections are still routed to onError", async () => {
 	// The per-subscription wrapper must hand the callback's return value back to
 	// pubsub, which is what routes a rejected Promise to `onError`.
 	const errors: Error[] = [];
@@ -1221,7 +1217,7 @@ Deno.test("BUG-12: async subscriber rejections are still routed to onError", asy
 	store.set(1);
 	await sleep(0);
 
-	assertEquals(errors.length, 1);
-	assertEquals(errors[0].message, "async-boom");
+	assert.deepEqual(errors.length, 1);
+	assert.deepEqual(errors[0]!.message, "async-boom");
 	unsub();
 });

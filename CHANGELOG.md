@@ -1,13 +1,34 @@
 # Changelog
 
-## Unreleased (3.0.2 candidate)
+## Unreleased
+
+### Tooling
+
+- **Moved off Deno.** Node LTS is the dev runtime and the CI gate (GitHub Actions); pnpm,
+  `node:test`, Biome and `tsc` replace `deno test`, `deno fmt` / `deno lint` and the
+  `scripts/build-npm.ts` build. `package.json` is the manifest of record; `deno.json` and
+  `deno.lock` are gone. The source changes are type-level and formatting only.
+- **Still on npm and JSR.** npm gets `dist/` built by `tsc`; JSR keeps getting the `.ts`
+  source from `jsr.json`, which has no version of its own (`publish:jsr` passes
+  `--set-version` from `package.json`). `pnpm run test:deno` runs the same suite on Deno
+  against the JSR dependency graph before every JSR publish.
+- **npm package shape.** The `exports` condition is `default` (was `import`), next to
+  `main` / `types`; `sideEffects: false`; `CHANGELOG.md` is now packed and `CLAUDE.md` no
+  longer is. The built JavaScript and `store.d.ts` are identical to 3.0.2 apart from line
+  wrapping. `dist/mod.d.ts` re-exports `./store.ts` (was `./store.js`), which TypeScript
+  5.9 and 7 resolve to the sibling `store.d.ts` under both `bundler` and `nodenext`
+  resolution.
+- **`@marianmeres/pubsub` range is `^3.1.0` on both registries** (JSR was `^3.0.0`; the npm
+  build already declared `^3.1.0`).
+
+## 3.0.2
 
 ### Bug fixes
 
 - **Subscribing the same callback more than once now gives independent subscriptions** ([#1](https://github.com/marianmeres/store/issues/1)). Previously the subscriptions shared one entry keyed by the callback function: each `subscribe(cb)` made its initial call, but a change notified `cb` only once, and calling any one of the returned unsubscribe functions cancelled all of them. On a derived store the remaining subscription went silent while the sources stayed subscribed. Each `subscribe()` call is now its own subscription, as in Svelte's `writable` / `derived`. (`src/store.ts` — per-call wrapper in `createStore`'s `subscribe`; tests `BUG-12`.)
 - **A repeated call of an unsubscribe function no longer cancels a later subscription of the same callback.** After `u1 = subscribe(cb); u1(); u2 = subscribe(cb);`, calling `u1()` again removed the subscription behind `u2`, contrary to the documented "calling it more than once is a safe no-op". (Test `BUG-13`.)
 
-## Unreleased (3.0.0 candidate)
+## 3.0.0
 
 A thorough re-analysis of the package surfaced several real bugs and design gaps. This release fixes all of them and adds a handful of frequently-requested configuration hooks. Most fixes are behaviorally backward compatible; the ones that aren't are called out explicitly below.
 
@@ -24,15 +45,17 @@ A thorough re-analysis of the package surfaced several real bugs and design gaps
   - Sync deriveFn + sources exposing `.get()` → evaluated directly from `source.get()`, no subscribe/unsubscribe cycle (tested: `DF-9`).
   - Async deriveFn → returns last cached value; no longer schedules throwaway async work that the generation guard would discard anyway (tested: `DF-10`).
   - Svelte-style source without `.get()` → falls back to the original subscribe/unsubscribe cycle for correctness.
-- **Re-entrant `set` is now consistent.** When a subscriber calls `set` during an in-flight publish, the new value is *queued* and applied after the current publish finishes — instead of triggering a nested publish that reorders notifications for remaining subscribers. All subscribers observe the same ordered sequence of values (last-write-wins within a batch). (Test: `DF-11`.)
+- **Re-entrant `set` is now consistent.** When a subscriber calls `set` during an in-flight publish, the new value is _queued_ and applied after the current publish finishes — instead of triggering a nested publish that reorders notifications for remaining subscribers. All subscribers observe the same ordered sequence of values (last-write-wins within a batch). (Test: `DF-11`.)
 - **Custom equality (`options.equal`).** Override the strict-equality (`===`) check used to decide whether `set`/`update` should notify. Applies to `createStore`, `createDerivedStore`, and `createStorageStore`. Common idiom: `(a, b) => JSON.stringify(a) === JSON.stringify(b)` for structural comparison. (Test: `DF-12`.)
 - **Custom `serialize` / `deserialize` for storage persistors** (`local` / `session` only; memory storage keeps values as-is). Enables `Date`, `Map`, `Set`, `BigInt`, custom schemas, or encryption. (Test: `DF-16`.)
 - **`Unsubscribe` supports `Symbol.dispose`.** The subscribe return value is now an interface `{ (): void; [Symbol.dispose](): void }`, so subscriptions work with the TypeScript `using` statement:
+
   ```ts
   {
     using sub = store.subscribe(v => console.log(v));
   } // sub automatically disposed here
   ```
+
   Calling it directly as a function continues to work and remains idempotent. (Tests: `DF-15`.)
 - **Initial subscriber errors are routed through `onError`** instead of propagating out of `subscribe()`. Previously, if the subscriber callback threw during its immediate first invocation, the throw escaped the caller and the subscription was never registered — easy to lose subscriptions silently. Now the error goes to `options.onError` (or `console.error` if none), and the subscription remains active. (Tests: `DF-13`, `DF-14`.)
 - **`createStorageStore` accepts options as a 4th argument** for forwarding `onError`, `equal`, `onPersistError`, `serialize`, `deserialize`, and `shared` through to the underlying persistor + store.
@@ -45,8 +68,8 @@ The changes below are technically BC-visible. For most users, the new behavior i
 2. **Derived `persist` is no longer called when the derived value is unchanged.** If you relied on `persist` firing on every source change (e.g., as an "any-activity" audit log), you now need to attach that behavior directly to the source store or to a passthrough derive that never short-circuits.
 3. **Derived `onError` now fires.** Code that silently absorbed subscriber errors in a derived store (because `onError` was dropped and the error ended up on `console.error`) will now see that handler invoked. Usually a pure improvement; adjust if your `onError` assumed it would only be called by non-derived stores.
 4. **`createStorageStore` does not persist on construction when the key already exists in storage.** Previously, construction always called `persist(currentValue)` — including the no-op round-trip of writing back what was just read. If you had side effects attached to that initial persist call, move them to an explicit `store.set(store.get())` or use `createStore` directly with `eagerPersist: true`.
-5. **Initial subscriber errors are caught (BC-visible for callers without `onError`).** Code that expected `store.subscribe(cb)` to *throw* when `cb` throws on its immediate first invocation will no longer see the throw. The subscription is registered (not lost), and the error is reported via `options.onError` (or `console.error`). If you relied on the throw, add an `onError` handler.
-6. **Re-entrant `set` no longer publishes nested.** If a subscriber calls `set(V2)` while processing a publish of `V1`, remaining subscribers in the current publish still see `V1`, then everybody sees `V2` in a fresh publish. Previously the nested publish would cause the "later" subscribers in the outer snapshot to see `V1` *after* `V2` — inconsistent ordering. The new behavior is last-write-wins-per-batch with globally consistent ordering. Code that depended on the old interleaving (rare) needs to be restructured.
+5. **Initial subscriber errors are caught (BC-visible for callers without `onError`).** Code that expected `store.subscribe(cb)` to _throw_ when `cb` throws on its immediate first invocation will no longer see the throw. The subscription is registered (not lost), and the error is reported via `options.onError` (or `console.error`). If you relied on the throw, add an `onError` handler.
+6. **Re-entrant `set` no longer publishes nested.** If a subscriber calls `set(V2)` while processing a publish of `V1`, remaining subscribers in the current publish still see `V1`, then everybody sees `V2` in a fresh publish. Previously the nested publish would cause the "later" subscribers in the outer snapshot to see `V1` _after_ `V2` — inconsistent ordering. The new behavior is last-write-wins-per-batch with globally consistent ordering. Code that depended on the old interleaving (rare) needs to be restructured.
 7. **Derived `get()` side effects removed on inactive stores.** The previous implementation ran a full subscribe/unsubscribe cycle on every `get()` — which meant source sub/unsub callbacks fired, `persist` ran, and (for async deriveFns) an async computation was scheduled and then discarded. These side effects no longer occur on the fast / cached paths. If any of them were load-bearing in your code, add an explicit subscribe.
 
 ### Non-breaking additions

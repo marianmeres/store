@@ -8,6 +8,7 @@ Lightweight reactive store implementation with subscriptions and persistence sup
 Svelte store contract compatible.
 
 **Features:**
+
 - Reactive state management with subscriptions
 - Derived stores for computed values (sync and async)
 - Optional persistence to localStorage, sessionStorage, or memory
@@ -20,12 +21,15 @@ Svelte store contract compatible.
 ## Install
 
 ```sh
-deno add jsr:@marianmeres/store
+npm install @marianmeres/store
 ```
 
 ```sh
-npm install @marianmeres/store
+deno add jsr:@marianmeres/store
 ```
+
+Plain ESM with type declarations, web standards only: runs in browsers, Node and any
+ES2022 runtime.
 
 ## Quick Start
 
@@ -138,6 +142,23 @@ Calling the unsubscribe directly (as a function) continues to work and remains i
 ## API
 
 See [API.md](API.md) for complete API documentation. See [CHANGELOG.md](CHANGELOG.md) for migration notes between versions.
+
+## Development
+
+Node LTS (`.node-version`), pnpm, Biome, `node:test`. The source is erasable-only
+TypeScript that Node runs directly; `dist/` is built only for publishing to npm. JSR is
+served the `.ts` source (`jsr.json`).
+
+| Command                             | Does                                               |
+| ----------------------------------- | -------------------------------------------------- |
+| `pnpm install`                      | installs the dev tooling                           |
+| `pnpm test` / `pnpm run test:watch` | `node --test` over `tests/**/*.test.ts`            |
+| `pnpm run test:deno`                | the same suite on Deno, as JSR consumers run it    |
+| `pnpm run typecheck`                | `tsc --noEmit` over `src` and `tests`              |
+| `pnpm run lint` / `pnpm run format` | `biome check .` read-only / with `--write`         |
+| `pnpm run ci`                       | typecheck + lint + test, what CI runs              |
+| `pnpm run build`                    | `tsc -p tsconfig.build.json` → `dist/`             |
+| `pnpm run rp` / `pnpm run rpm`      | patch / minor release, then publish to npm and JSR |
 
 ## License
 

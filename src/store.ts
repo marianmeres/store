@@ -171,9 +171,10 @@ export function createStore<T>(
 	const _pubsub = createPubSub(
 		options?.onError
 			? {
-				onError: (e, topic, isWildcard) =>
-					options.onError!(e, topic, isWildcard),
-			}
+					onError: (e, topic, isWildcard) =>
+						// biome-ignore lint/style/noNonNullAssertion: guarded by the enclosing options?.onError check
+						options.onError!(e, topic, isWildcard),
+				}
 			: undefined,
 	);
 
@@ -258,7 +259,7 @@ export function createStore<T>(
 /** Configuration options for derived store creation */
 interface CreateDerivedStoreOptions<T> extends CreateStoreOptions<T> {
 	/** Initial value for the derived store before first computation */
-	// deno-lint-ignore no-explicit-any -- allows flexible initial values before T is computed
+	// biome-ignore lint/suspicious/noExplicitAny: allows flexible initial values before T is computed
 	initialValue?: any;
 }
 
@@ -299,6 +300,7 @@ interface CreateDerivedStoreOptions<T> extends CreateStoreOptions<T> {
  */
 export function createDerivedStore<T, S = unknown>(
 	store: StoreReadable<S>,
+	// biome-ignore lint/suspicious/noConfusingVoidType: a sync deriveFn returns T, an async one returns nothing and calls set
 	deriveFn: (value: S, set?: (value: T) => void) => T | void,
 	options?: CreateDerivedStoreOptions<T> | null,
 ): StoreReadable<T>;
@@ -310,20 +312,19 @@ export function createDerivedStore<
 	deriveFn: (
 		values: { [K in keyof S]: S[K] extends StoreReadable<infer V> ? V : never },
 		set?: (value: T) => void,
+		// biome-ignore lint/suspicious/noConfusingVoidType: a sync deriveFn returns T, an async one returns nothing and calls set
 	) => T | void,
 	options?: CreateDerivedStoreOptions<T> | null,
 ): StoreReadable<T>;
 export function createDerivedStore<T>(
-	// deno-lint-ignore no-explicit-any -- runtime accepts either form
+	// biome-ignore lint/suspicious/noExplicitAny: runtime accepts either form
 	storesOrStore: any,
-	// deno-lint-ignore no-explicit-any -- arity validated at runtime
+	// biome-ignore lint/suspicious/noExplicitAny: arity validated at runtime
 	deriveFn: any,
 	options: CreateDerivedStoreOptions<T> | null = null,
 ): StoreReadable<T> {
 	const _isSingle = !Array.isArray(storesOrStore);
-	const stores: StoreReadable<unknown>[] = _isSingle
-		? [storesOrStore]
-		: storesOrStore;
+	const stores: StoreReadable<unknown>[] = _isSingle ? [storesOrStore] : storesOrStore;
 
 	// Validate sources without eagerly subscribing — sources are only subscribed
 	// to once the derived store itself gains its first subscriber (lazy contract).
@@ -338,9 +339,7 @@ export function createDerivedStore<T>(
 	});
 
 	if (!isFn(deriveFn)) {
-		throw new TypeError(
-			"Expecting second argument to be the derivative function",
-		);
+		throw new TypeError("Expecting second argument to be the derivative function");
 	}
 
 	if (deriveFn.length < 1) {
@@ -407,7 +406,7 @@ export function createDerivedStore<T>(
 		// sources subscribed forever). See BUG-7 regression tests.
 		try {
 			for (let idx = 0; idx < stores.length; idx++) {
-				const s = stores[idx];
+				const s = stores[idx] as StoreReadable<unknown>;
 				_internalUnsubs.push(
 					s.subscribe((value) => {
 						if (myGen !== _generation) return;
@@ -458,7 +457,8 @@ export function createDerivedStore<T>(
 	// sources without a subscribe/unsubscribe dance? We need a sync deriveFn
 	// AND every source must expose a `get()` method (Svelte-style stores
 	// satisfy isStoreLike but do not always expose `get`).
-	const _canFastGet = deriveFn.length === 1 &&
+	const _canFastGet =
+		deriveFn.length === 1 &&
 		stores.every((s) => typeof (s as { get?: unknown }).get === "function");
 
 	// On-demand computation for callers without active subscriptions:
@@ -471,7 +471,7 @@ export function createDerivedStore<T>(
 		if (_subsCounter > 0) return derived.get();
 		if (_canFastGet) {
 			const vals = _isSingle
-				? stores[0].get()
+				? (stores[0] as StoreReadable<unknown>).get()
 				: stores.map((s) => s.get());
 			return deriveFn(vals) as T;
 		}
@@ -481,6 +481,7 @@ export function createDerivedStore<T>(
 		let v: T;
 		const u = subscribe((_v) => (v = _v));
 		u();
+		// biome-ignore lint/style/noNonNullAssertion: subscribe calls the callback synchronously, so v is assigned
 		return v!;
 	};
 
@@ -527,10 +528,7 @@ export interface CreateStoragePersistorOptions {
 
 const _memoryStorage = new Map<string, unknown>();
 
-const _createMemoryPersistor = <T>(
-	key: string,
-	shared = true,
-): Persistor<T> => {
+const _createMemoryPersistor = <T>(key: string, shared = true): Persistor<T> => {
 	const storage = shared ? _memoryStorage : new Map<string, unknown>();
 	return {
 		remove: () => {

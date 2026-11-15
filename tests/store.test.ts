@@ -1120,3 +1120,108 @@ Deno.test("DF-17: createDerivedStore forwards onError/persist/onPersistError/equ
 	assert(persistErrors.length >= 1);
 	assertEquals((persistErrors[0] as Error).message, "persist-boom");
 });
+
+// BUG-12 / BUG-13: https://github.com/marianmeres/store/issues/1
+// Every `subscribe()` call is its own subscription, also when the same
+// function is passed more than once (matches Svelte's `writable` / `derived`).
+
+Deno.test("BUG-12: the same callback subscribed twice gives two independent subscriptions", () => {
+	const store = createStore(0);
+	const log: number[] = [];
+	const cb = (v: number) => log.push(v);
+
+	const unsub1 = store.subscribe(cb);
+	const unsub2 = store.subscribe(cb);
+	assertEquals(log, [0, 0]);
+
+	// Both subscriptions are notified (previously only one was).
+	store.set(1);
+	assertEquals(log, [0, 0, 1, 1]);
+
+	// Unsubscribing one must not cancel the other (previously it did).
+	unsub1();
+	store.set(2);
+	assertEquals(log, [0, 0, 1, 1, 2]);
+
+	unsub2();
+	store.set(3);
+	assertEquals(log, [0, 0, 1, 1, 2]);
+});
+
+Deno.test("BUG-12: derived — the same callback subscribed twice gives two independent subscriptions", () => {
+	const source = createStore(0);
+	// Count live source subscriptions, to prove the derived store's subscriber
+	// counter stays in step with the subscriptions that actually receive values.
+	let sourceSubs = 0;
+	const spiedSource: any = {
+		get: source.get,
+		subscribe(cb: any) {
+			sourceSubs++;
+			const unsub = source.subscribe(cb);
+			return () => {
+				sourceSubs--;
+				unsub();
+			};
+		},
+	};
+	const derived = createDerivedStore<number, number>(spiedSource, (n) => n * 2);
+
+	const log: number[] = [];
+	const cb = (v: number) => log.push(v);
+
+	const unsub1 = derived.subscribe(cb);
+	const unsub2 = derived.subscribe(cb);
+	assertEquals(log, [0, 0]);
+	assertEquals(sourceSubs, 1);
+
+	source.set(1);
+	assertEquals(log, [0, 0, 2, 2]);
+
+	// Previously: the remaining subscription went silent here while the source
+	// stayed subscribed and deriveFn kept running for nobody.
+	unsub1();
+	source.set(2);
+	assertEquals(log, [0, 0, 2, 2, 4]);
+	assertEquals(sourceSubs, 1);
+
+	unsub2();
+	assertEquals(sourceSubs, 0);
+	source.set(3);
+	assertEquals(log, [0, 0, 2, 2, 4]);
+});
+
+Deno.test("BUG-13: a stale unsubscribe does not cancel a later subscription of the same callback", () => {
+	const store = createStore(0);
+	const log: number[] = [];
+	const cb = (v: number) => log.push(v);
+
+	const unsub1 = store.subscribe(cb);
+	unsub1();
+
+	const unsub2 = store.subscribe(cb); // new, live subscription
+	unsub1(); // repeated call of an already-used unsubscribe: must be a no-op
+
+	store.set(1);
+	assertEquals(log, [0, 0, 1]);
+
+	unsub2();
+	store.set(2);
+	assertEquals(log, [0, 0, 1]);
+});
+
+Deno.test("BUG-12: async subscriber rejections are still routed to onError", async () => {
+	// The per-subscription wrapper must hand the callback's return value back to
+	// pubsub, which is what routes a rejected Promise to `onError`.
+	const errors: Error[] = [];
+	const store = createStore(0, { onError: (e) => errors.push(e) });
+
+	const unsub = store.subscribe((v) => {
+		if (v === 1) return Promise.reject(new Error("async-boom")) as any;
+	});
+	store.set(1);
+	await sleep(0);
+
+	assertEquals(errors.length, 1);
+	assertEquals(errors[0].message, "async-boom");
+	unsub();
+});

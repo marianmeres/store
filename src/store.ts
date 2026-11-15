@@ -243,7 +243,13 @@ export function createStore<T>(
 		} catch (e) {
 			_handleInitialSubscriberError(e);
 		}
-		return _pubsub.subscribe("change", cb) as unknown as Unsubscribe;
+		// Each subscribe() call is its own subscription, also when the same `cb`
+		// is passed more than once. Pubsub keys subscribers by function identity,
+		// so registering `cb` directly would collapse repeated subscriptions into
+		// one entry that any of the returned unsubscribes removes. The per-call
+		// wrapper gives every subscription its own identity; it returns cb's
+		// result so pubsub still routes a rejected Promise to `onError`.
+		return makeUnsubscribe(_pubsub.subscribe("change", (v: T) => cb(v)));
 	};
 
 	return { set, get, update, subscribe };

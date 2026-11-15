@@ -44,7 +44,7 @@ scripts/
 
 ### Store Contract (Svelte-compatible)
 1. `subscribe(cb)` calls `cb` immediately with current value
-2. `subscribe(cb)` returns an unsubscribe function (idempotent, supports `Symbol.dispose` for `using` statements)
+2. `subscribe(cb)` returns an unsubscribe function (idempotent, supports `Symbol.dispose` for `using` statements). Every `subscribe()` call is its own subscription, also when the same `cb` is passed more than once: each gets notified, and an unsubscribe stops only the subscription it was returned for (`cb` is wrapped per call, because pubsub keys subscribers by function identity)
 3. `set(value)` notifies only if value changed (strict equality `===` by default; override via `options.equal`)
 4. All notifications are synchronous
 5. **Re-entrant writes queued:** a `set` called from inside a subscriber is deferred until the current publish finishes. Subscribers observe a single ordered sequence (last-write-wins within a batch).

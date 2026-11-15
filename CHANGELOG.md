@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased (3.0.2 candidate)
+
+### Bug fixes
+
+- **Subscribing the same callback more than once now gives independent subscriptions** ([#1](https://github.com/marianmeres/store/issues/1)). Previously the subscriptions shared one entry keyed by the callback function: each `subscribe(cb)` made its initial call, but a change notified `cb` only once, and calling any one of the returned unsubscribe functions cancelled all of them. On a derived store the remaining subscription went silent while the sources stayed subscribed. Each `subscribe()` call is now its own subscription, as in Svelte's `writable` / `derived`. (`src/store.ts` — per-call wrapper in `createStore`'s `subscribe`; tests `BUG-12`.)
+- **A repeated call of an unsubscribe function no longer cancels a later subscription of the same callback.** After `u1 = subscribe(cb); u1(); u2 = subscribe(cb);`, calling `u1()` again removed the subscription behind `u2`, contrary to the documented "calling it more than once is a safe no-op". (Test `BUG-13`.)
+
 ## Unreleased (3.0.0 candidate)
 
 A thorough re-analysis of the package surfaced several real bugs and design gaps. This release fixes all of them and adds a handful of frequently-requested configuration hooks. Most fixes are behaviorally backward compatible; the ones that aren't are called out explicitly below.

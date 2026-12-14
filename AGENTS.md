@@ -59,8 +59,8 @@ biome.json             # Format + lint
 2. `subscribe(cb)` returns an unsubscribe function (idempotent, supports `Symbol.dispose` for `using` statements). Every `subscribe()` call is its own subscription, also when the same `cb` is passed more than once: each gets notified, and an unsubscribe stops only the subscription it was returned for (`cb` is wrapped per call, because pubsub keys subscribers by function identity)
 3. `set(value)` notifies only if value changed (strict equality `===` by default; override via `options.equal`)
 4. All notifications are synchronous
-5. **Re-entrant writes queued:** a `set` called from inside a subscriber is deferred until the current publish finishes. Subscribers observe a single ordered sequence (last-write-wins within a batch).
-6. **Initial-call errors routed to `onError`:** a throwing immediate call during `subscribe(cb)` no longer propagates to the caller of `subscribe` — it goes to `options.onError` (or `console.error` if none). The subscription remains active.
+5. **Re-entrant writes queued:** a `set` called from inside a subscriber is deferred until the current publish finishes. Subscribers observe a single ordered sequence (last-write-wins within a batch; a last write equal to the current value replaces the queued one, and nothing is published). Until the queue is drained `get()` returns the previous value. **The first call counts as a publish:** `subscribe(cb)` registers `cb`, then makes the immediate call with the queue open, so a write made from that call is applied when it returns and delivered to every subscriber, `cb` included.
+6. **Initial-call errors routed to `onError`:** a throwing immediate call during `subscribe(cb)` no longer propagates to the caller of `subscribe` — it goes to `options.onError` (or `console.error` if none). The subscription remains active. `subscribe` itself throws only when an option callback (`onError`, `onPersistError`, `equal`) throws; the registration is then undone, so no subscription is left without a handle.
 7. `createStore<T>()` (no initial) returns `StoreLike<T | undefined>`; `createStore<T>(initial)` returns `StoreLike<T>`
 
 ### Derived Store
@@ -99,7 +99,7 @@ biome.json             # Format + lint
 4. Persistence errors are caught—never thrown to caller
 5. Memory storage shares module-level `Map` across all memory persistors **by default** (opt out with `{ shared: false }`)
 6. `onError` from `CreateStoreOptions` receives `(error, topic?, isWildcard?)` — full pubsub context. Also used for initial-call (`subscribe(cb)` → immediate `cb(value)`) errors.
-7. Re-entrant `set` inside a subscriber is queued (not nested-published) so every subscriber sees the same ordered value history.
+7. Re-entrant `set` inside a subscriber is queued (not nested-published) so every subscriber sees the same ordered value history. In `createStore`, `_whileNotifying` is the one place that opens and drains the queue: `set` and the first call in `subscribe` both go through it. Never call a subscriber outside it, and in `set` keep the queue check ahead of the equality check.
 8. `Unsubscribe` is an interface `{ (): void; [Symbol.dispose](): void }` — callable as a function _and_ usable with the `using` statement.
    `src/store.ts` declares the lib it needs with `/// <reference lib="esnext.disposable" preserve="true" />`,
    kept in `dist/store.d.ts`; keep it while any public type mentions `Symbol.dispose` or `Disposable`.

@@ -122,7 +122,9 @@ export interface CreateStoreOptions<T> {
  *
  * Re-entrant writes (calling `set` / `update` from inside a subscriber callback)
  * are **queued** and applied after the current publish finishes, so every
- * subscriber observes the same, consistent sequence of values.
+ * subscriber observes the same, consistent sequence of values. The first call
+ * of a subscriber, the one `subscribe` makes, counts: a write made from it is
+ * applied when that call returns, and the subscriber is then called with it.
  *
  * @param initial - The initial value of the store
  * @param options - Optional configuration for persistence and error handling
@@ -194,10 +196,11 @@ export function createStore<T>(
 	const get = (): T => _value;
 
 	// Re-entrant publish safety:
-	// if a subscriber calls set() during an in-flight publish, defer the new
-	// value until the current publish finishes. This keeps every subscriber on
-	// the same ordered view of value history (last-write-wins within a batch),
-	// instead of letting a nested publish reorder notifications.
+	// a set() made while subscribers are being called is queued, and applied once
+	// they have all returned. This keeps every subscriber on the same ordered view
+	// of value history (last-write-wins within a batch), instead of letting a
+	// nested publish reorder notifications. "Being called" covers a publish and
+	// the first call that subscribe() makes.
 	let _notifying = false;
 	let _hasPending = false;
 	let _pendingValue: T;
@@ -208,16 +211,14 @@ export function createStore<T>(
 		_pubsub.publish("change", _value);
 	};
 
-	const set = (value: T) => {
-		if (_equal(_value, value)) return;
-		if (_notifying) {
-			_hasPending = true;
-			_pendingValue = value;
-			return;
-		}
+	// Runs `fn(arg)`, which calls subscribers, with the queue open, then applies
+	// what they queued. When subscribers are already being called (subscribe()
+	// from inside a subscriber), the call in flight owns the queue and drains it.
+	const _whileNotifying = <A>(fn: (arg: A) => void, arg: A) => {
+		if (_notifying) return fn(arg);
 		_notifying = true;
 		try {
-			_applyChange(value);
+			fn(arg);
 			while (_hasPending) {
 				const next = _pendingValue;
 				_hasPending = false;
@@ -229,9 +230,32 @@ export function createStore<T>(
 		}
 	};
 
+	const set = (value: T) => {
+		if (_notifying) {
+			// Queued before the equality check: a write of the current value is the
+			// last write too, and must replace a queued one (the drain skips it).
+			_hasPending = true;
+			_pendingValue = value;
+			return;
+		}
+		if (_equal(_value, value)) return;
+		_whileNotifying(_applyChange, value);
+	};
+
 	const update = (cb: Update<T>) => {
 		assertFn(cb, "[update]");
 		set(cb(get()));
+	};
+
+	// Initial-call errors are routed to the same error path as subsequent
+	// notifications, so a throwing initial call does not propagate to the caller
+	// of subscribe.
+	const _firstCall = (cb: Subscribe<T>) => {
+		try {
+			cb(_value);
+		} catch (e) {
+			_handleInitialSubscriberError(e);
+		}
 	};
 
 	// 1. A store must contain a .subscribe method, which must accept as its argument a subscription
@@ -242,21 +266,26 @@ export function createStore<T>(
 	// be called again by the store.
 	const subscribe = (cb: Subscribe<T>): Unsubscribe => {
 		assertFn(cb, "[subscribe]");
-		// Initial-call errors are routed to the same error path as subsequent
-		// notifications, so a throwing initial call no longer (a) propagates to
-		// the caller of subscribe, nor (b) leaves the subscription unregistered.
-		try {
-			cb(_value);
-		} catch (e) {
-			_handleInitialSubscriberError(e);
-		}
 		// Each subscribe() call is its own subscription, also when the same `cb`
 		// is passed more than once. Pubsub keys subscribers by function identity,
 		// so registering `cb` directly would collapse repeated subscriptions into
 		// one entry that any of the returned unsubscribes removes. The per-call
 		// wrapper gives every subscription its own identity; it returns cb's
 		// result so pubsub still routes a rejected Promise to `onError`.
-		return makeUnsubscribe(_pubsub.subscribe("change", (v: T) => cb(v)));
+		const unsub = makeUnsubscribe(_pubsub.subscribe("change", (v: T) => cb(v)));
+		// Registered before the first call, and the first call runs as a publish in
+		// flight: a write that `cb` makes from it is queued like a write from any
+		// later call, then delivered to every subscriber, this one included.
+		try {
+			_whileNotifying(_firstCall, cb);
+		} catch (e) {
+			// Only a throwing option callback (`onError`, `onPersistError`, `equal`)
+			// gets here. subscribe() then throws, so it must not leave a subscription
+			// behind that the caller has no handle for.
+			unsub();
+			throw e;
+		}
+		return unsub;
 	};
 
 	return { set, get, update, subscribe };

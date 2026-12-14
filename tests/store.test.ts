@@ -1221,3 +1221,340 @@ test("BUG-12: async subscriber rejections are still routed to onError", async ()
 	assert.deepEqual(errors[0]!.message, "async-boom");
 	unsub();
 });
+
+// BUG-14: a write made from inside a subscriber's first call (the one `subscribe()`
+// makes) used to be applied and published before the subscriber was registered, so the
+// subscriber that made it was never called with it. The first call now counts as a
+// publish in flight: the write is queued, applied when the call returns, and delivered
+// to every subscriber, the writer included.
+
+test("BUG-14: a set() from a subscriber's first call reaches that subscriber", () => {
+	const store = createStore(0);
+	const mine: number[] = [];
+	const other: number[] = [];
+	store.subscribe((v) => other.push(v));
+	store.subscribe((v) => {
+		mine.push(v);
+		if (v === 0) store.set(1);
+	});
+
+	assert.deepEqual(store.get(), 1);
+	// Previously [0]: only the other subscriber was told.
+	assert.deepEqual(mine, [0, 1]);
+	assert.deepEqual(other, [0, 1]);
+});
+
+test("BUG-14: a write from the first call is applied when that call returns", () => {
+	const store = createStore(0);
+	const mine: number[] = [];
+	let readBack: number | undefined;
+	store.subscribe((v) => {
+		// Writes before it handles the value. Were the write published at once, as a
+		// call nested in this one, the callback would handle 1 first and 0 last.
+		if (v === 0) {
+			store.set(1);
+			readBack = store.get();
+		}
+		mine.push(v);
+	});
+
+	// Queued, as a write from any later call is: not visible inside the call.
+	assert.deepEqual(readBack, 0);
+	assert.deepEqual(mine, [0, 1]);
+	assert.deepEqual(store.get(), 1);
+});
+
+test("BUG-14: an update() from the first call reaches the subscriber", () => {
+	const store = createStore<string | null>(null);
+	const mine: (string | null)[] = [];
+	store.subscribe((v) => {
+		mine.push(v);
+		if (v === null) store.update(() => "default");
+	});
+
+	assert.deepEqual(mine, [null, "default"]);
+	assert.deepEqual(store.get(), "default");
+});
+
+test("BUG-14: two writes in the first call collapse to the last one", () => {
+	const persisted: number[] = [];
+	const store = createStore(0, { persist: (v) => persisted.push(v) });
+	const mine: number[] = [];
+	const other: number[] = [];
+	store.subscribe((v) => other.push(v));
+	store.subscribe((v) => {
+		mine.push(v);
+		if (v === 0) {
+			store.set(1);
+			store.set(2);
+		}
+	});
+
+	// Last write wins within a batch, for every subscriber and for `persist`.
+	assert.deepEqual(store.get(), 2);
+	assert.deepEqual(mine, [0, 2]);
+	assert.deepEqual(other, [0, 2]);
+	assert.deepEqual(persisted, [0, 2]);
+});
+
+test("BUG-14: derived — a source written from the first call reaches the subscriber", () => {
+	const source = createStore(0);
+	const doubled = createDerivedStore(source, (v: number) => v * 2);
+	const mine: number[] = [];
+	doubled.subscribe((v) => {
+		mine.push(v);
+		if (v === 0) source.set(5);
+	});
+
+	assert.deepEqual(doubled.get(), 10);
+	assert.deepEqual(mine, [0, 10]);
+});
+
+test("BUG-14: a first call that writes and then throws still gets the value", () => {
+	const errors: string[] = [];
+	const store = createStore(0, { onError: (e) => errors.push(e.message) });
+	const mine: number[] = [];
+	store.subscribe((v) => {
+		mine.push(v);
+		if (v === 0) {
+			store.set(1);
+			throw new Error("boom");
+		}
+	});
+
+	assert.deepEqual(errors, ["boom"]);
+	assert.deepEqual(mine, [0, 1]);
+
+	// The subscription stays active.
+	store.set(2);
+	assert.deepEqual(mine, [0, 1, 2]);
+});
+
+test("BUG-14: a value written in the first call is persisted", () => {
+	const persisted: (string | null)[] = [];
+	const store = createStore<string | null>(null, { persist: (v) => persisted.push(v) });
+	store.subscribe((v) => {
+		if (v === null) store.set("default");
+	});
+	assert.deepEqual(persisted, [null, "default"]);
+
+	// The same through createStorageStore, which is a createStore store.
+	const key = "bug14-key";
+	const persistor = createStoragePersistor<string | null>(key, "memory");
+	persistor.remove();
+	try {
+		const stored = createStorageStore<string | null>(key, "memory", null);
+		const mine: (string | null)[] = [];
+		stored.subscribe((v) => {
+			mine.push(v);
+			if (v === null) stored.set("default");
+		});
+		assert.deepEqual(mine, [null, "default"]);
+		assert.deepEqual(persistor.get(), "default");
+	} finally {
+		persistor.remove();
+	}
+});
+
+test("BUG-14: unsubscribing after a first-call write stops the notifications", () => {
+	const store = createStore(0);
+	const mine: number[] = [];
+	const unsub = store.subscribe((v) => {
+		mine.push(v);
+		if (v === 0) store.set(1);
+	});
+	assert.deepEqual(mine, [0, 1]);
+
+	unsub();
+	store.set(2);
+	assert.deepEqual(mine, [0, 1]);
+});
+
+test("BUG-14: a set() from a later call still reaches the subscriber", () => {
+	const store = createStore(0);
+	const mine: number[] = [];
+	store.subscribe((v) => {
+		mine.push(v);
+		if (v === 1) store.set(2);
+	});
+	store.set(1);
+
+	assert.deepEqual(mine, [0, 1, 2]);
+});
+
+test("BUG-14: a subscriber added during a publish may write from its first call", () => {
+	const store = createStore(0);
+	const first: number[] = [];
+	const added: number[] = [];
+	let done = false;
+	store.subscribe((v) => {
+		first.push(v);
+		if (v === 1 && !done) {
+			done = true;
+			// The publish of 1 is in flight: it owns the queue and delivers the 2.
+			store.subscribe((w) => {
+				added.push(w);
+				if (w === 1) store.set(2);
+			});
+		}
+	});
+	store.set(1);
+
+	assert.deepEqual(store.get(), 2);
+	// No second call with 1: the publish in flight does not reach a subscriber
+	// added while it runs.
+	assert.deepEqual(added, [1, 2]);
+	assert.deepEqual(first, [0, 1, 2]);
+});
+
+test("BUG-14: a subscriber added from a first call may write from its own", () => {
+	const store = createStore(0);
+	const outer: number[] = [];
+	const inner: number[] = [];
+	let done = false;
+	store.subscribe((v) => {
+		outer.push(v);
+		if (!done) {
+			done = true;
+			store.subscribe((w) => {
+				inner.push(w);
+				if (w === 0) store.set(1);
+			});
+		}
+	});
+
+	assert.deepEqual(store.get(), 1);
+	// Previously [0] for both.
+	assert.deepEqual(outer, [0, 1]);
+	assert.deepEqual(inner, [0, 1]);
+});
+
+test("BUG-14: a subscribe() that throws leaves no subscription behind", () => {
+	// subscribe() throws only when the error handler itself throws. The callback is
+	// registered before its first call now, so the registration must be undone.
+	const rethrow = (e: Error) => {
+		throw e;
+	};
+
+	const store = createStore(0, { onError: rethrow });
+	let calls = 0;
+	assert.throws(
+		() =>
+			store.subscribe(() => {
+				if (++calls === 1) throw new Error("boom");
+			}),
+		{ message: "boom" },
+	);
+	store.set(1);
+	assert.deepEqual(calls, 1);
+
+	// A later subscriber is not affected by the failed one.
+	const seen: number[] = [];
+	store.subscribe((v) => seen.push(v));
+	store.set(2);
+	assert.deepEqual(seen, [1, 2]);
+	assert.deepEqual(calls, 1);
+
+	// Derived: neither the inner subscription nor the source subscription is left.
+	const source = createStore(0);
+	let sourceSubs = 0;
+	const spiedSource: any = {
+		get: source.get,
+		subscribe(cb: any) {
+			sourceSubs++;
+			const unsub = source.subscribe(cb);
+			return () => {
+				sourceSubs--;
+				unsub();
+			};
+		},
+	};
+	const derived = createDerivedStore<number, number>(spiedSource, (n) => n * 2, {
+		onError: rethrow,
+	});
+	let derivedCalls = 0;
+	assert.throws(
+		() =>
+			derived.subscribe(() => {
+				derivedCalls++;
+				throw new Error("boom");
+			}),
+		{ message: "boom" },
+	);
+	assert.deepEqual(sourceSubs, 0);
+
+	const derivedSeen: number[] = [];
+	const unsub = derived.subscribe((v) => derivedSeen.push(v));
+	source.set(1); // would throw out of set() if the failed callback were still registered
+	assert.deepEqual(derivedSeen, [0, 2]);
+	assert.deepEqual(derivedCalls, 1);
+	unsub();
+	assert.deepEqual(sourceSubs, 0);
+});
+
+// BUG-15: "last write wins within a batch" did not hold when the last write was the
+// value the store already had. `set` checked for equality before it checked the queue,
+// so that write was dropped and an earlier queued one was applied in its place.
+
+test("BUG-15: writing the current value back replaces a queued write", () => {
+	const store = createStore(0);
+	const a: number[] = [];
+	const b: number[] = [];
+	store.subscribe((v) => {
+		a.push(v);
+		if (v === 1) {
+			store.set(2);
+			store.set(1); // the last write: the store is to stay at 1
+		}
+	});
+	store.subscribe((v) => b.push(v));
+	store.set(1);
+
+	// Previously the store ended at 2, and both subscribers saw [0, 1, 2].
+	assert.deepEqual(store.get(), 1);
+	assert.deepEqual(a, [0, 1]);
+	assert.deepEqual(b, [0, 1]);
+});
+
+test("BUG-15: the same from a subscriber's first call", () => {
+	const persisted: number[] = [];
+	const store = createStore(0, { persist: (v) => persisted.push(v) });
+	const mine: number[] = [];
+	const other: number[] = [];
+	store.subscribe((v) => other.push(v));
+	let first = true;
+	store.subscribe((v) => {
+		mine.push(v);
+		if (first) {
+			first = false;
+			store.set(1);
+			store.set(0);
+		}
+	});
+
+	assert.deepEqual(store.get(), 0);
+	assert.deepEqual(mine, [0]);
+	assert.deepEqual(other, [0]);
+	assert.deepEqual(persisted, [0]);
+});
+
+test("BUG-15: derived stays in step with a source written twice from the first call", () => {
+	const source = createStore(0);
+	const doubled = createDerivedStore(source, (v: number) => v * 2);
+	const mine: number[] = [];
+	let first = true;
+	doubled.subscribe((v) => {
+		mine.push(v);
+		if (first) {
+			first = false;
+			source.set(5); // queues 10 on the derived store
+			source.set(0); // and this must withdraw it
+		}
+	});
+
+	// With the first call queued but the equality check still first, the derived
+	// store ended at 10 while its source held 0.
+	assert.deepEqual(source.get(), 0);
+	assert.deepEqual(doubled.get(), 0);
+	assert.deepEqual(mine, [0]);
+});

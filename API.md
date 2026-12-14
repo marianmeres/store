@@ -152,7 +152,8 @@ function createStore<T>(
 - Values are compared using the `equal` option (default strict equality `===`) before notifying subscribers.
 - Compatible with [Svelte store contract](https://svelte.dev/docs#component-format-script-4-prefix-stores-with-$-to-access-their-values-store-contract).
 - Every `subscribe()` call is an independent subscription, also when the same callback is passed more than once: each one is notified, and the returned unsubscribe function stops only its own subscription.
-- **Re-entrant writes** (calling `set`/`update` from inside a subscriber callback) are queued and applied after the current publish finishes. Every subscriber observes the same ordered sequence of values — nested publishes cannot re-order notifications between subscribers.
+- **Re-entrant writes** (calling `set`/`update` from inside a subscriber callback) are queued and applied after the current publish finishes. Every subscriber observes the same ordered sequence of values — nested publishes cannot re-order notifications between subscribers. Until a queued write is applied, `get()` returns the previous value. Of several writes queued in one batch only the last is applied, also when it is the value the store already has (nothing is published then).
+- **The first call counts as a publish.** A write made from the call that `subscribe()` itself makes is queued in the same way: it is applied when that call returns, and every subscriber is then called with the new value, the one that wrote it included.
 - **Initial subscriber errors** are routed through `onError` (or `console.error` if not provided) rather than propagating out of `subscribe()`, so a subscription is never silently lost due to a throwing first call.
 
 **Example:**

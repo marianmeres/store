@@ -4,6 +4,42 @@
 
 ### Bug fixes
 
+- **A write made from a subscriber's first call now reaches that subscriber.**
+  `subscribe(cb)` calls `cb` at once with the current value. When `cb` wrote to the store
+  from inside that call (`set`, `update`, or a write to a source of a derived store), the
+  store took the new value and notified the other subscribers, but never called `cb` with
+  it: `cb` was left with the old value until some later change.
+
+  ```ts
+  const store = createStore(0);
+  const seen: number[] = [];
+  store.subscribe((v) => {
+    seen.push(v);
+    if (v === 0) store.set(1);
+  });
+  seen; // [0, 1] (was [0])
+  ```
+
+  The first call now counts as a publish in flight, which is what the rule for re-entrant
+  writes already said: the write is queued, applied when the call returns, and delivered
+  to every subscriber, the one that made it included. A subscriber that writes in its
+  first call therefore gets one more call. Three more things change for it, all of them
+  how a write from any later call already behaved: `get()` returns the previous value
+  until the first call returns; of several writes only the last is applied; and the other
+  subscribers and `persist` see that last one only (they saw each write before). Nothing
+  changes for a subscriber that does not write in its first call. (`src/store.ts`,
+  `subscribe` in `createStore`; tests `BUG-14`.)
+- **The last write of a batch wins also when it is the value the store already has.**
+  During the publish of `1`, a subscriber that called `set(2)` and then `set(1)` left the
+  store at `2`: `set` compared the value with the current one before it looked at the
+  queue, so the second write was dropped and the queued `2` was applied after it. Such a
+  write now replaces the queued one: the store stays at `1` and nobody is notified.
+  (`src/store.ts`, `set`; tests `BUG-15`.)
+
+## 3.1.0
+
+### Bug fixes
+
 - **Type-checks in projects without the disposable lib.** `Unsubscribe` declares
   `[Symbol.dispose]`. A consumer whose `lib` predates `esnext.disposable`, with
   `skipLibCheck: false` and no `@types/node` (which declares `Symbol.dispose` itself), got

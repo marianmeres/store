@@ -1,6 +1,6 @@
 {
   "name": "@marianmeres/store",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "description": "Lightweight, Svelte-compatible reactive store: writable and derived (sync or async) stores, optional localStorage/sessionStorage/memory persistence, Disposable unsubscribers.",
   "license": "MIT",
   "author": "Marian Meres",
